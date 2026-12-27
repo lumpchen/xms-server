@@ -15,12 +15,13 @@ use xms_core::SearchQuery;
 use crate::context::{with_library, AppContext};
 use crate::error::{run_blocking, ApiError, ApiResult};
 
-use super::dto::{DocumentDto, SearchHitDto, SearchRequest};
+use super::dto::{DocumentDto, SearchHitDto, SearchRequest, StatsDto};
 
 pub fn router() -> Router<Arc<AppContext>> {
     let r = Router::new()
         .route("/search", post(search))
         .route("/search/history", get(search_history).post(search_history_add).delete(search_history_delete))
+        .route("/stats", get(stats))
         .route("/documents/count", get(count_documents))
         .route("/documents/status-counts", get(status_counts))
         .route("/documents/format-counts", get(format_counts))
@@ -89,6 +90,16 @@ async fn count_documents(State(ctx): State<Arc<AppContext>>, Query(q): Query<Cou
     })
     .await?;
     Ok(Json(n))
+}
+
+/// `GET /api/stats` — overall library statistics for dashboards (no storage paths).
+async fn stats(State(ctx): State<Arc<AppContext>>) -> ApiResult<Json<StatsDto>> {
+    let src = with_library(&ctx, |l| l.source_stats()).await?;
+    let documents = src.iter().map(|s| s.files).sum();
+    let bytes = src.iter().map(|s| s.bytes).sum();
+    let content = ctx.content.clone();
+    let collections = run_blocking(move || content.list_collections()).await?.len() as i64;
+    Ok(Json(StatsDto { documents, bytes, collections }))
 }
 
 /// `GET /api/documents/status-counts`

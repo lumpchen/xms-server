@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { en as enA } from "./i18n/en.a";
-import { en as enB } from "./i18n/en.b";
-import { en as enC } from "./i18n/en.c";
+import { en as enCms } from "./i18n/en.cms";
 
 /**
  * Interface language. The Chinese text itself is the key: `t("扫描")` is returned as written for Chinese and looked up
@@ -14,7 +12,7 @@ export const LANGS: { code: Lang; label: string }[] = [
   { code: "en", label: "English" },
 ];
 
-const EN: Record<string, string> = { ...enA, ...enB, ...enC };
+const EN: Record<string, string> = { ...enCms };
 const KEY = "xms.lang";
 
 function initial(): Lang {

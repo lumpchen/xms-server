@@ -86,3 +86,11 @@ pub struct SearchRequest {
     #[serde(default)]
     pub desc: bool,
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsDto {
+    pub documents: i64,
+    pub bytes: i64,
+    pub collections: i64,
+}
