@@ -1,0 +1,40 @@
+[package]
+name = "xms-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "xms-server: browser/server edition of xms (HTTP API over xms-core)"
+
+[[bin]]
+name = "xms-server"
+path = "src/main.rs"
+
+[lib]
+name = "xms_server"
+path = "src/lib.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+notify = "8"
+urlencoding = "2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+xms-core = { git = "https://github.com/lumpchen/xms-core", rev = "fcbfdc83d0bad58a3530f61049a15b005841769e" }
+
+[features]
+default = ["image-preview", "pdf-preview", "pdf-edit", "word-preview", "pptx-preview", "excel-preview"]
+pdf-preview = ["xms-core/pdf-preview"]
+pdf-edit = ["xms-core/pdf-edit", "pdf-preview"]
+word-preview = ["xms-core/word-preview"]
+pptx-preview = ["xms-core/pptx-preview"]
+excel-preview = ["xms-core/excel-preview"]
+image-preview = ["xms-core/image-preview"]
+llm = ["xms-core/llm"]
+paddle-ocr = ["xms-core/paddle-ocr"]

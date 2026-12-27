@@ -1,0 +1,25 @@
+# build outputs and dependencies
+target/
+node_modules/
+dist/
+.build-tools/
+
+# local databases and logs
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# secrets, local config and OS noise
+.DS_Store
+**/.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# xms-server runtime data
+data/
