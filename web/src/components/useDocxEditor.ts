@@ -64,14 +64,14 @@ export function useDocxEditor(docId: number, enabled: boolean, kind: "docx" | "p
     return run;
   }, []);
 
-  const click = useCallback((page: number, x: number, y: number, extend: boolean) => enqueue((s) => api.click(s, page, x, y, extend)), [enqueue]);
-  const selectWord = useCallback((page: number, x: number, y: number) => enqueue((s) => api.selectWord(s, page, x, y)), [enqueue]);
-  const selectAll = useCallback(() => enqueue((s) => api.selectAll(s)), [enqueue]);
-  const type = useCallback((text: string) => enqueue((s) => api.type(s, text)), [enqueue]);
-  const key = useCallback((k: string, shift = false, ctrl = false) => enqueue((s) => api.key(s, k, shift, ctrl)), [enqueue]);
-  const format = useCallback((kind: string, value = "") => enqueue((s) => api.format(s, kind, value)), [enqueue]);
-  const undo = useCallback(() => enqueue((s) => api.undo(s)), [enqueue]);
-  const redo = useCallback(() => enqueue((s) => api.redo(s)), [enqueue]);
+  const click = useCallback((page: number, x: number, y: number, extend: boolean) => enqueue((s) => api.click(s, page, x, y, extend)), [enqueue, api]);
+  const selectWord = useCallback((page: number, x: number, y: number) => enqueue((s) => api.selectWord(s, page, x, y)), [enqueue, api]);
+  const selectAll = useCallback(() => enqueue((s) => api.selectAll(s)), [enqueue, api]);
+  const type = useCallback((text: string) => enqueue((s) => api.type(s, text)), [enqueue, api]);
+  const key = useCallback((k: string, shift = false, ctrl = false) => enqueue((s) => api.key(s, k, shift, ctrl)), [enqueue, api]);
+  const format = useCallback((kind: string, value = "") => enqueue((s) => api.format(s, kind, value)), [enqueue, api]);
+  const undo = useCallback(() => enqueue((s) => api.undo(s)), [enqueue, api]);
+  const redo = useCallback(() => enqueue((s) => api.redo(s)), [enqueue, api]);
 
   const slideInsert = useCallback((at: number) => enqueue((s) => pptxEdit.slideInsert(s, at)), [enqueue]);
   const slideDuplicate = useCallback((pages: number[]) => enqueue((s) => pptxEdit.slideDuplicate(s, pages)), [enqueue]);
@@ -79,10 +79,10 @@ export function useDocxEditor(docId: number, enabled: boolean, kind: "docx" | "p
   const slideMove = useCallback((pages: number[], to: number) => enqueue((s) => pptxEdit.slideMove(s, pages, to)), [enqueue]);
   const slideHide = useCallback((pages: number[]) => enqueue((s) => pptxEdit.slideHide(s, pages)), [enqueue]);
 
-  const table = useCallback((op: string, value?: string) => enqueue((s) => api.table(s, op, value)), [enqueue]);
+  const table = useCallback((op: string, value?: string) => enqueue((s) => api.table(s, op, value)), [enqueue, api]);
 
-  const object = useCallback((op: string, value?: string) => enqueue((s) => api.object(s, op, value)), [enqueue]);
-  const insertPicture = useCallback((path: string) => enqueue((s) => api.insertPicture(s, path)), [enqueue]);
+  const object = useCallback((op: string, value?: string) => enqueue((s) => api.object(s, op, value)), [enqueue, api]);
+  const insertPicture = useCallback((path: string) => enqueue((s) => api.insertPicture(s, path)), [enqueue, api]);
   const [cropping, setCropping] = useState(false);
 
   const saveVersion = useCallback(async () => {
