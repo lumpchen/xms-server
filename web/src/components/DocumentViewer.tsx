@@ -87,6 +87,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const [versions, setVersions] = useState<DocumentVersion[] | null>(null);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsTick, setVersionsTick] = useState(0);
+  const [viewVersion, setViewVersion] = useState<number | null>(null);
   const [newTag, setNewTag] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -166,6 +167,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     setTab("info");
     setVersions(null);
     setVersionsLoading(false);
+    setViewVersion(null);
     setNote(null);
     setEditMode(false);
     setSaving(false);
@@ -201,15 +203,16 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     if (!doc || !isText) return;
     let live = true;
     setContentLoading(true);
-    api
-      .getContent(doc.id)
+    setContent(null);
+    const req = viewVersion != null ? api.getVersionContent(doc.id, viewVersion) : api.getContent(doc.id);
+    req
       .then((c) => live && setContent(c))
       .catch((e) => live && setNote(String(e)))
       .finally(() => live && setContentLoading(false));
     return () => {
       live = false;
     };
-  }, [doc, isText]);
+  }, [doc, isText, viewVersion]);
 
   useEffect(() => {
     if (tab !== "versions" || !doc) return;
@@ -225,7 +228,19 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     };
   }, [tab, doc, versionsTick]);
 
-  const last = st ? st.pages - 1 : dx.st ? dx.st.pages - 1 : (maxPage ?? (doc?.pages != null && doc.pages > 0 ? doc.pages - 1 : null));
+  useEffect(() => {
+    if (!doc || viewVersion == null) return;
+    let live = true;
+    api
+      .getVersionPages(doc.id, viewVersion)
+      .then((p) => live && setMaxPage(p != null && p > 0 ? p - 1 : null))
+      .catch(() => live && setMaxPage(null));
+    return () => {
+      live = false;
+    };
+  }, [doc, viewVersion]);
+
+  const last = st ? st.pages - 1 : dx.st ? dx.st.pages - 1 : (maxPage ?? (viewVersion == null && doc?.pages != null && doc.pages > 0 ? doc.pages - 1 : null));
   const canPrev = page > 0;
   const canNext = last == null || page < last;
 
@@ -358,20 +373,22 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       return;
     }
     let live = true;
-    const key = `${doc.id}|${page}|${pdfSession ?? ""}|${pdfRev ?? ""}|${docSession ?? ""}|${drev}`;
+    const key = `${doc.id}|v${viewVersion ?? ""}|${page}|${pdfSession ?? ""}|${pdfRev ?? ""}|${docSession ?? ""}|${drev}`;
     const quiet = shownKey.current === key;
     if (!quiet) {
       setImgLoading(true);
       setImgError(null);
     }
     const req =
-      pdfSession != null
-        ? pdfEdit.render(pdfSession, page, wantScale)
-        : docSession != null
-          ? textKind === "pptx"
-            ? pptxEdit.render(docSession, page, wantScale, slidePrompts())
-            : docxEdit.render(docSession, page, wantScale)
-          : api.renderPreview(doc.id, page, wantScale);
+      viewVersion != null
+        ? api.renderVersionPreview(doc.id, viewVersion, page, wantScale)
+        : pdfSession != null
+          ? pdfEdit.render(pdfSession, page, wantScale)
+          : docSession != null
+            ? textKind === "pptx"
+              ? pptxEdit.render(docSession, page, wantScale, slidePrompts())
+              : docxEdit.render(docSession, page, wantScale)
+            : api.renderPreview(doc.id, page, wantScale);
     req
       .then((buf) => {
         if (!live) return;
@@ -405,7 +422,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, isText, page, wantScale, pdfEnabled, pdfSession, pdfRev, textEnabled, docSession, drev, textKind, waitingPdf, waitingDoc, replaceImgUrl, ed.error, dx.error]);
+  }, [doc, isText, page, wantScale, viewVersion, pdfEnabled, pdfSession, pdfRev, textEnabled, docSession, drev, textKind, waitingPdf, waitingDoc, replaceImgUrl, ed.error, dx.error]);
 
   const targets = organizing ? sel : [page];
   const hasTarget = targets.length > 0;
@@ -503,6 +520,31 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     }
   }
 
+  function applyVersion(next: number | null) {
+    if (next === viewVersion) return;
+    setViewVersion(next);
+    setPage(0);
+    setDraft("1");
+    setMaxPage(null);
+    setZoom("fit");
+    setImgError(null);
+    setNote(null);
+    shownKey.current = "";
+    replaceImgUrl(null);
+  }
+
+  async function showVersion(v: DocumentVersion) {
+    const next = v.current ? null : v.version;
+    if (next === viewVersion) return;
+    if (editMode) {
+      if (saving) return;
+      if (dirty && !(await confirmAction(t("有未保存的修改，退出编辑后将丢失。确定退出吗？")))) return;
+      resetSubModes();
+      setEditMode(false);
+    }
+    applyVersion(next);
+  }
+
   function resetSubModes() {
     setOrganizing(false);
     setEditing(false);
@@ -538,7 +580,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
-      if (e.key === "F5" && isPptxDoc) {
+      if (e.key === "F5" && isPptxDoc && viewVersion == null) {
         e.preventDefault();
         setShowing(true);
         return;
@@ -551,6 +593,10 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
         }
         if (editMode) {
           void exitEdit();
+          return;
+        }
+        if (viewVersion != null) {
+          applyVersion(null);
           return;
         }
         onBack();
@@ -715,17 +761,17 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
         <div className="cms-viewer-actions">
           {doc && (
             <>
-              {canEdit && !editMode && (
+              {canEdit && !editMode && viewVersion == null && (
                 <button type="button" className="cms-btn primary" onClick={() => setEditMode(true)} disabled={busy}>
                   <Icon name="edit" size={16} /> {t("编辑")}
                 </button>
               )}
-              {isPptxDoc && (
+              {isPptxDoc && viewVersion == null && (
                 <button type="button" className="cms-btn" onClick={() => setShowing(true)} title={t("从当前幻灯片开始放映 (F5)")}>
                   ▶ {t("放映")}
                 </button>
               )}
-              {isPptxDoc && (
+              {isPptxDoc && viewVersion == null && (
                 <button
                   type="button"
                   className={"cms-btn" + (editMode && slides ? " primary" : "")}
@@ -768,17 +814,23 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
               )}
               {!editMode && (
                 <>
-                  <button type="button" className="cms-btn" onClick={() => api.openDocument(doc.id)}>
+                  <button
+                    type="button"
+                    className="cms-btn"
+                    onClick={() => (viewVersion != null ? api.openDocumentVersion(doc.id, viewVersion) : api.openDocument(doc.id))}
+                  >
                     <Icon name="download" size={16} /> {t("下载")}
                   </button>
-                  {canExport && (
+                  {canExport && viewVersion == null && (
                     <button type="button" className="cms-btn" onClick={exportPdf} disabled={busy}>
                       <Icon name="file" size={16} /> {t("导出 PDF")}
                     </button>
                   )}
-                  <button type="button" className="cms-btn danger" onClick={removeDoc} disabled={busy}>
-                    <Icon name="trash" size={16} /> {t("删除")}
-                  </button>
+                  {viewVersion == null && (
+                    <button type="button" className="cms-btn danger" onClick={removeDoc} disabled={busy}>
+                      <Icon name="trash" size={16} /> {t("删除")}
+                    </button>
+                  )}
                 </>
               )}
             </>
@@ -843,6 +895,14 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
 
           <div className="cms-viewer-preview">
             <div className="viewer-formatbar" ref={setBarHost} />
+            {viewVersion != null && (
+              <div className="cms-version-banner" role="status">
+                <span>{t("正在查看历史版本 v{n}", { n: viewVersion })}</span>
+                <button type="button" className="cms-btn small" onClick={() => applyVersion(null)}>
+                  {t("返回当前版本")}
+                </button>
+              </div>
+            )}
             {statusText && (
               <div className={"cms-edit-status" + (statusError ? " error" : "")} role="status">
                 {statusText}
@@ -933,7 +993,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                     {textEnabled && dx.st && base && <DocxEditLayer dx={dx} page={page} scale={pct / 100} />}
                   </div>
                 )}
-                {!isText && !imgLoading && !waitingPdf && !waitingDoc && !imgUrl && doc.status === "protected" && (
+                {!isText && !imgLoading && !waitingPdf && !waitingDoc && !imgUrl && viewVersion == null && doc.status === "protected" && (
                   <UnlockForm
                     id={doc.id}
                     onUnlocked={() => {
@@ -945,7 +1005,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                     }}
                   />
                 )}
-                {!isText && !imgLoading && !waitingPdf && !waitingDoc && !imgUrl && doc.status !== "protected" && (
+                {!isText && !imgLoading && !waitingPdf && !waitingDoc && !imgUrl && (viewVersion != null || doc.status !== "protected") && (
                   <div className="cms-preview-fallback">
                     <DocumentIcon ext={doc.ext} size={56} />
                     <strong>{doc.name}</strong>
@@ -1131,19 +1191,24 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                   {versionsLoading ? (
                     <div className="cms-viewer-loading"><span className="cms-spinner" /></div>
                   ) : versions && versions.length > 0 ? (
-                    versions.map((v) => (
-                      <div key={v.version} className={"cms-version-row" + (v.current ? " current" : "")}>
-                        <span className="cms-version-badge">v{v.version}</span>
-                        <div className="cms-version-info">
-                          <strong>{v.name}</strong>
-                          <span className="cms-muted">{totalBytesLabel(v.size)} · {formatDate(v.createdAt)}</span>
+                    versions.map((v) => {
+                      const selected = viewVersion == null ? v.current : viewVersion === v.version;
+                      return (
+                        <div key={v.version} className={"cms-version-row" + (v.current ? " current" : "") + (selected ? " selected" : "")}>
+                          <button type="button" className="cms-version-main" onClick={() => void showVersion(v)} title={t("查看此版本")}>
+                            <span className="cms-version-badge">v{v.version}</span>
+                            <div className="cms-version-info">
+                              <strong>{v.name}</strong>
+                              <span className="cms-muted">{totalBytesLabel(v.size)} · {formatDate(v.createdAt)}</span>
+                            </div>
+                            {selected && !v.current ? <span className="cms-pill-tag">{t("正在查看")}</span> : v.current ? <span className="cms-pill-tag">{t("当前版本")}</span> : null}
+                          </button>
+                          <button type="button" className="cms-iconbtn" title={t("下载")} aria-label={t("下载")} onClick={() => api.openDocumentVersion(doc.id, v.version)}>
+                            <Icon name="download" size={16} />
+                          </button>
                         </div>
-                        {v.current && <span className="cms-pill-tag">{t("当前版本")}</span>}
-                        <button type="button" className="cms-iconbtn" title={t("下载")} aria-label={t("下载")} onClick={() => api.openDocumentVersion(doc.id, v.version)}>
-                          <Icon name="download" size={16} />
-                        </button>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
                     <p className="cms-muted cms-small">{t("暂无版本记录")}</p>
                   )}

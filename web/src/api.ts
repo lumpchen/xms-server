@@ -136,6 +136,10 @@ export const api = {
   getDocument: (id: number) => get<Doc | null>(`/api/documents/${id}`),
   getContent: (id: number) => get<string>(`/api/documents/${id}/content`),
   renderPreview: (id: number, page: number, scale: number) => get<ArrayBuffer>(`/api/documents/${id}/render${qs({ page, scale })}`),
+  renderVersionPreview: (id: number, version: number, page: number, scale: number) =>
+    get<ArrayBuffer>(`/api/documents/${id}/versions/${version}/render${qs({ page, scale })}`),
+  getVersionPages: (id: number, version: number) => get<number | null>(`/api/documents/${id}/versions/${version}/pages`),
+  getVersionContent: (id: number, version: number) => get<string>(`/api/documents/${id}/versions/${version}/content`),
 
   openDocument: (id: number) => {
     window.open(`/api/documents/${id}/file`, "_blank");

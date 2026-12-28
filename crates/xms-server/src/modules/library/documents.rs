@@ -25,6 +25,7 @@ pub fn router() -> Router<Arc<AppContext>> {
         .route("/documents/format-counts", get(format_counts))
         .route("/documents/{id}", get(get_document))
         .route("/documents/{id}/content", get(get_content))
+        .route("/documents/{id}/versions/{version}/content", get(get_version_content))
         .route("/documents/{id}/content/pages", get(get_content_pages))
         .route("/documents/{id}/touch", post(touch_document))
         .route("/documents/{id}/file", get(download_document))
@@ -128,6 +129,22 @@ async fn get_content(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>) ->
 
 async fn get_content_pages(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>) -> ApiResult<Json<Vec<String>>> {
     with_library(&ctx, move |l| l.get_content_pages(id)).await.map(Json)
+}
+
+async fn get_version_content(State(ctx): State<Arc<AppContext>>, Path((id, version)): Path<(i64, i64)>) -> ApiResult<Json<String>> {
+    let content = ctx.content.clone();
+    let (_, bytes) = run_blocking(move || content.version_download(id, version))
+        .await?
+        .ok_or_else(|| ApiError::not_found("version not found"))?;
+    let mut t = String::from_utf8_lossy(&bytes).into_owned();
+    if t.len() > 20_000 {
+        let mut cut = 20_000;
+        while !t.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        t.truncate(cut);
+    }
+    Ok(Json(t))
 }
 
 async fn touch_document(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>) -> ApiResult<StatusCode> {

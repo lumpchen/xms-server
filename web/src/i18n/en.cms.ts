@@ -793,4 +793,8 @@ export const en: Record<string, string> = {
   "已为 {who} 加上隐形水印（编号 {id}）。保存为新版本后生效。": "Added an invisible watermark for {who} (ID {id}). Save a new version to apply it.",
   "已生成 {n} 个带隐形水印的文件。": "Generated {n} files with an invisible watermark.",
   "已生成 {n} 个带隐形水印的文件，并已下载为 ZIP。": "{n} watermarked files generated and downloaded as ZIP.",
+  "正在查看历史版本 v{n}": "Viewing historical version v{n}",
+  "返回当前版本": "Back to Current Version",
+  "查看此版本": "View this version",
+  "正在查看": "Viewing",
 };
