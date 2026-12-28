@@ -1,15 +1,10 @@
-/**
- * Plays a slide transition on the graphics card. The backend sends the slides once as pictures plus the placement of
- * every layer at evenly spaced moments (see `ShowSession::transition_pack`); each screen frame only picks the moment
- * for the clock and draws triangles, so nothing crosses from the backend while it plays.
- */
+
 
 const VS = `
 attribute vec2 p; attribute vec2 uv; attribute float a;
 varying vec2 vuv; varying float va;
 void main(){ vuv = uv; va = a; gl_Position = vec4(p.x*2.0-1.0, 1.0-p.y*2.0, 0.0, 1.0); }`;
 
-// straight-alpha pictures drawn premultiplied over black; solid sources use the colour uniform
 const FS = `
 precision mediump float;
 uniform sampler2D tex; uniform vec4 solid; uniform float useTex;
@@ -23,7 +18,6 @@ void main(){
 const contexts = new WeakMap<HTMLCanvasElement, WebGLRenderingContext | null>();
 const programs = new WeakMap<WebGLRenderingContext, Map<string, WebGLProgram>>();
 
-/** The canvas's graphics context, made once: the card keeps the compiled programs between transitions and builds. */
 function glOf(canvas: HTMLCanvasElement): WebGLRenderingContext | null {
   if (!contexts.has(canvas)) {
     contexts.set(canvas, canvas.getContext("webgl", { alpha: false, antialias: false, premultipliedAlpha: false, powerPreference: "high-performance", desynchronized: true }));
@@ -55,12 +49,11 @@ function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgra
 type Layer = { tex: number; verts: Float32Array; index: Uint32Array | Uint16Array };
 
 export type TransitionPlayer = {
-  /** draws the moment `p` (0..1) */
+
   draw: (p: number) => void;
   dispose: () => void;
 };
 
-/** Reads a pack from the backend and uploads it; `null` when the pack is empty or the card cannot do it. */
 export function startTransition(canvas: HTMLCanvasElement, pack: ArrayBuffer): TransitionPlayer | null {
   if (pack.byteLength < 12) return null;
   const words = new Uint32Array(pack);
@@ -96,7 +89,6 @@ export function startTransition(canvas: HTMLCanvasElement, pack: ArrayBuffer): T
     o += w * h;
   }
 
-  // every frame's layers, uploaded to buffers up front
   const frames = words[o++];
   const buffers: { tex: number; vb: WebGLBuffer; ib: WebGLBuffer; count: number }[][] = [];
   for (let f = 0; f < frames; f++) {
@@ -169,9 +161,9 @@ uniform float phi; uniform vec2 wh;
 varying vec2 vuv; varying vec2 loc;
 mat2 R(float a){ float cs = cos(a); float sn = sin(a); return mat2(cs, sn, -sn, cs); }
 void main(){
-  vec2 p = pic.xy + c * pic.zw;          // the point of the slide this corner of the picture shows
+  vec2 p = pic.xy + c * pic.zw;
   mat2 rp = R(phi);
-  vec2 v = (p - C) * rp;                 // the same point in the shape's own axes (R(-phi) * (p - C))
+  vec2 v = (p - C) * rp;
   loc = (v + wh * 0.5) / max(wh, vec2(0.0001));
   vec2 v2 = (v + loff) * sc;
   v2 = R(rot) * v2;
@@ -193,11 +185,6 @@ void main(){
 
 export type BuildPlayer = { draw: (sec: number) => void; dispose: () => void };
 
-/**
- * Plays a build step on the graphics card: the slide's pictures (background, still shapes, each moving shape or
- * paragraph alone) are drawn in order, the moving ones placed by the step's state at the moment (see
- * `ShowSession::step_pack`). A shape that changes colour has pictures at five moments, mixed in pairs.
- */
 export function startBuild(canvas: HTMLCanvasElement, pack: ArrayBuffer, duration: number): BuildPlayer | null {
   if (pack.byteLength < 20) return null;
   const words = new Uint32Array(pack);

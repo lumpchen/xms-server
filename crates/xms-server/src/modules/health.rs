@@ -14,7 +14,6 @@ pub struct Health {
     version: &'static str,
 }
 
-/// `GET /api/health` — liveness/readiness probe. Does not expose storage paths.
 pub async fn health(State(_ctx): State<Arc<AppContext>>) -> Json<Health> {
     Json(Health { status: "ok", name: "xms-server", version: env!("CARGO_PKG_VERSION") })
 }

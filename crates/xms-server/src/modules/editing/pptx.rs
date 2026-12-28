@@ -1,5 +1,3 @@
-//! PowerPoint (.pptx) text/slide editing sessions over `xms_core::pptx_edit::PptxSession`.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 

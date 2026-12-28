@@ -1,6 +1,3 @@
-//! Application context (dependency container) shared by HTTP handlers.
-//! Handlers receive `State<Arc<AppContext>>`; domain modules own their services and storage.
-
 use std::sync::Arc;
 
 use crate::config::Config;
@@ -18,7 +15,6 @@ pub struct AppContext {
     pub editing: Arc<EditingService>,
 }
 
-/// Run `f` with a fresh xms-core `Library` connection on a blocking worker thread.
 pub async fn with_library<T, F>(ctx: &Arc<AppContext>, f: F) -> ApiResult<T>
 where
     T: Send + 'static,

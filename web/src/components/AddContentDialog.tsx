@@ -4,7 +4,6 @@ import { t } from "../i18n";
 
 export type AddKind = "text" | "image" | "headerFooter" | "watermark" | "background" | "bates";
 
-/** getters, so each read follows the current language */
 export const ADD_KIND_LABEL: Record<AddKind, string> = {
   get text() { return t("文字"); },
   get image() { return t("图片"); },
@@ -27,12 +26,12 @@ const fromHex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i +
 
 interface Props {
   kind: AddKind;
-  /** pages the content goes to when "selected pages" is chosen (0-based) */
+
   selected: number[];
   pageCount: number;
   busy: boolean;
   error: string | null;
-  /** resolves true when the content was added (the dialog then closes) */
+
   onApply: (pages: number[], spec: AddSpec) => Promise<boolean>;
   onCancel: () => void;
 }
@@ -76,32 +75,31 @@ function FontSelect({ value, onChange }: { value: FontFamily; onChange: (f: Font
 
 const num = (s: string, fallback: number) => (Number.isFinite(parseFloat(s)) ? parseFloat(s) : fallback);
 
-/** Form for one kind of added content, with the pages it applies to. */
 export function AddContentDialog({ kind, selected, pageCount, busy, error, onApply, onCancel }: Props) {
   const [scope, setScope] = useState<"selected" | "all">(selected.length ? "selected" : "all");
   const [color, setColor] = useState<Rgb>(kind === "watermark" ? [0.6, 0.6, 0.6] : kind === "background" ? [1, 0.95, 0.7] : [0, 0, 0]);
   const [family, setFamily] = useState<FontFamily>("helvetica");
   const [anchor, setAnchor] = useState<Anchor>(kind === "image" ? "center" : "bottomCenter");
   const [margin, setMargin] = useState("36");
-  // text / watermark
+
   const [text, setText] = useState(kind === "watermark" ? "CONFIDENTIAL" : "");
   const [size, setSize] = useState(kind === "text" ? "18" : "0");
   const [bold, setBold] = useState(false);
   const [italic, setItalic] = useState(false);
-  // image
+
   const [width, setWidth] = useState("40");
-  // header / footer
+
   const [texts, setTexts] = useState<string[]>(["", "", "", "", "<<Page 1 of n>>", ""]);
   const [hfSize, setHfSize] = useState("9");
   const [startNumber, setStartNumber] = useState("1");
   const [replace, setReplace] = useState(true);
-  // Bates
+
   const [prefix, setPrefix] = useState("");
   const [suffix, setSuffix] = useState("");
   const [digits, setDigits] = useState("6");
   const [start, setStart] = useState("1");
   const [slot, setSlot] = useState(5);
-  // watermark / background
+
   const [opacity, setOpacity] = useState(kind === "background" ? "100" : "50");
   const [rotation, setRotation] = useState("45");
   const [behind, setBehind] = useState(false);

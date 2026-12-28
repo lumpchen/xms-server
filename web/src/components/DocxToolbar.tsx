@@ -5,7 +5,6 @@ import type { DocxEditor } from "./useDocxEditor";
 
 const FONTS = ["Arial", "Calibri", "Cambria", "Courier New", "Georgia", "Times New Roman", "Verdana", "微软雅黑", "宋体", "黑体"];
 
-/** A button that leaves the keyboard focus in the page. */
 function Btn({ on, disabled, title, onClick, children, className }: { on?: boolean; disabled?: boolean; title: string; onClick: () => void; children: React.ReactNode; className?: string }) {
   return (
     <button className={`dxt-btn${on ? " on" : ""}${className ? " " + className : ""}`} disabled={disabled} title={title} aria-label={title} aria-pressed={on} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
@@ -26,10 +25,8 @@ const AlignIcon = ({ kind }: { kind: "left" | "center" | "right" | "justify" }) 
   );
 };
 
-
 type TableKind = "row_above" | "row_below" | "col_left" | "col_right" | "delete_row" | "delete_col";
 
-/** A 3 x 3 grid with the row or column an operation acts on shaded, and a + or × on it. */
 const TableIcon = ({ kind }: { kind: TableKind }) => {
   const del = kind.startsWith("delete");
   const row = kind.endsWith("row") || kind === "row_above" || kind === "row_below";
@@ -56,8 +53,6 @@ const FillIcon = ({ none }: { none?: boolean }) => (
   </svg>
 );
 
-
-/** A 18 px line icon drawn from path data. */
 const Ic = ({ d, fill }: { d: string; fill?: boolean }) => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={d} />
@@ -78,7 +73,6 @@ const ICONS = {
   line: "M3 15L15 3",
 };
 
-/** A Google-Docs-like toolbar for editing a Word document: undo, font, size, bold/italic/underline, colours, alignment. */
 export function DocxToolbar({ dx, tables }: { dx: DocxEditor; tables?: boolean }) {
   const st = dx.st;
   const f = st?.format;
@@ -86,7 +80,7 @@ export function DocxToolbar({ dx, tables }: { dx: DocxEditor; tables?: boolean }
   const back = () => dx.inputRef.current?.focus();
   const [size, setSize] = useState("");
   useEffect(() => setSize(f ? String(Math.round(f.size * 10) / 10) : ""), [f?.size]);
-  // the fonts the app can draw with (the same list as Settings ▸ Fonts); the usual ones first
+
   const [installed, setInstalled] = useState<string[]>([]);
   useEffect(() => {
     api.listFonts().then(setInstalled).catch(() => {});

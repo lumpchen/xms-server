@@ -1,6 +1,3 @@
-//! Public DTOs for the library/search module. They deliberately omit internal server paths,
-//! source ids and content hashes; documents are addressed only by opaque ids.
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +69,7 @@ pub struct SearchRequest {
     pub tags: Vec<String>,
     #[serde(default)]
     pub ext: Option<String>,
-    /// Optional collection id filter (server resolves it to the internal source).
+
     #[serde(default)]
     pub collection_id: Option<i64>,
     #[serde(default)]

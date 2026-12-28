@@ -1,5 +1,3 @@
-//! PowerPoint slide-show sessions over `xms_core::pptx_show`.
-
 use std::sync::Arc;
 
 use axum::body::Body;

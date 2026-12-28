@@ -1,6 +1,3 @@
-//! PDF editing sessions over `xms_core::pdf_edit::EditSession`.
-//! Every operation returns the new editing state; saving writes a new document version.
-
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -464,8 +461,6 @@ pub struct BatchResult {
     pub failed: Vec<(String, String)>,
 }
 
-/// Batch forensic copies: returns a JSON description of what was made; each copy can be downloaded via
-/// `GET /api/pdf-edit/{session}/forensic-batch/{id}/download` while the session lives.
 async fn forensic_batch(State(ctx): State<Arc<AppContext>>, Path(session): Path<u64>, Json(body): Json<ForensicBatchBody>) -> ApiResult<Json<BatchResult>> {
     let _ = session_entry(&ctx.editing, session)?;
     let names: Vec<String> = body.recipients.iter().map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect();

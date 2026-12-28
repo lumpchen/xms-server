@@ -1,5 +1,3 @@
-//! Server-sent events: live progress for scans, jobs and (later) streamed Q&A answers.
-
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,7 +33,6 @@ impl EventBus {
         Self { tx }
     }
 
-    /// Publish an event to every connected browser. No listeners is not an error.
     pub fn emit<T: Serialize>(&self, event: &str, payload: T) {
         let payload = serde_json::to_value(payload).unwrap_or(serde_json::Value::Null);
         let _ = self.tx.send(ServerEvent { event: event.to_string(), payload });
@@ -46,7 +43,6 @@ impl EventBus {
     }
 }
 
-/// `GET /api/events` — SSE stream of all server events.
 pub async fn events(State(ctx): State<Arc<AppContext>>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let rx = ctx.events.subscribe();
     let stream = stream::unfold(rx, |mut rx| async move {

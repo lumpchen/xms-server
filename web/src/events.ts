@@ -1,5 +1,4 @@
-// Server-sent events client: the browser edition's replacement for Tauri's `listen`.
-// One shared EventSource is opened lazily; handlers subscribe by event name.
+
 
 export type UnlistenFn = () => void;
 
@@ -15,7 +14,6 @@ function ensureSource(): EventSource {
   return source;
 }
 
-/** Subscribe to a server event (`scan-started`, `scan-progress`, `ask-token`, ...). */
 export function onEvent<T = any>(event: string, handler: (payload: T) => void): UnlistenFn {
   const es = ensureSource();
   let set = listeners.get(event);

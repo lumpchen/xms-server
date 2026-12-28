@@ -2,7 +2,6 @@ import { getLang } from "./i18n";
 
 const rtf = () => new Intl.RelativeTimeFormat(getLang() === "zh" ? "zh-CN" : "en", { numeric: "auto" });
 
-/** Relative time from a unix timestamp in seconds (e.g. "2 hours ago"). */
 export function timeAgo(ts: number): string {
   const diff = Math.round(ts - Date.now() / 1000);
   const abs = Math.abs(diff);

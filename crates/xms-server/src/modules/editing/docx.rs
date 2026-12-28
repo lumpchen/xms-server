@@ -1,5 +1,3 @@
-//! Word (.docx) text-editing sessions over `xms_core::docx_edit::DocxSession`.
-
 use std::sync::Arc;
 
 use axum::body::Body;

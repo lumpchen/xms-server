@@ -5,14 +5,13 @@ import type { BatchResult } from "../types";
 interface Props {
   busy: boolean;
   error: string | null;
-  /** resolves true when the watermark was added (the dialog then closes) */
+
   onApply: (recipient: string, note: string, strength: number) => Promise<boolean>;
-  /** one file per recipient; resolves what was made (null when it failed) */
+
   onBatch: (recipients: string[], note: string, strength: number) => Promise<BatchResult | null>;
   onCancel: () => void;
 }
 
-/** The invisible watermark: one traceable copy per recipient. */
 export function ForensicDialog({ busy, error, onApply, onBatch, onCancel }: Props) {
   const [batch, setBatch] = useState(false);
   const [names, setNames] = useState("");

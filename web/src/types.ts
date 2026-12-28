@@ -25,15 +25,15 @@ export interface UploadResult {
 
 export interface UploadEntry {
   file: File;
-  /** Optional relative subdirectory inside the collection (folder uploads). */
+
   path: string;
 }
 
 export interface FolderFile {
   file: File;
-  /** Relative subdirectory inside the collection ('' for files at the folder root). */
+
   path: string;
-  /** Lowercase extension without dot, or 'other'. */
+
   ext: string;
 }
 

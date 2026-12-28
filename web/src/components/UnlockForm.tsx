@@ -2,7 +2,6 @@ import { useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
 
-/** Asks for the password of a protected PDF. The password is not stored; only a plain copy is kept in memory for this run. */
 export function UnlockForm({ id, onUnlocked }: { id: number; onUnlocked: () => void }) {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);

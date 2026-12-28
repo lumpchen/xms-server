@@ -1,6 +1,3 @@
-//! Server-side indexing settings (admin-facing). No filesystem path configuration is accepted
-//! from clients in the BS edition; storage locations are owned by server configuration.
-
 use std::sync::Arc;
 
 use axum::extract::State;

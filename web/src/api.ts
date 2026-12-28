@@ -1,5 +1,5 @@
-// HTTP client for xms-server. All operations are addressed by opaque ids; the browser never
-// lists or chooses server filesystem paths.
+
+
 import { onEvent, type UnlistenFn } from "./events";
 import type { Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, FontFileInfo, IndexLimits, LibraryStats, ScanReport, SearchHit, Tag, UploadEntry, UploadResult } from "./types";
 
@@ -61,7 +61,6 @@ async function uploadEntries(collectionId: number, entries: UploadEntry[], confl
   return (await res.json()) as UploadResult;
 }
 
-/** Opens the browser's file picker and resolves with the chosen file, or null when cancelled. */
 export function pickLocalFile(accept: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -82,7 +81,7 @@ export function pickLocalFile(accept: string): Promise<File | null> {
       done(f);
     });
     input.addEventListener("cancel", () => done(null));
-    // Fallback for browsers that do not fire `cancel`: the window regains focus with no file.
+
     const onFocus = () => {
       window.setTimeout(() => {
         if (!settled && (!input.files || input.files.length === 0)) done(null);
@@ -99,7 +98,6 @@ export interface EditUpload {
   size: number;
 }
 
-/** Uploads a local file for an editing operation; the server returns an opaque upload id. */
 export async function uploadEditFile(file: File): Promise<EditUpload> {
   const fd = new FormData();
   fd.append("file", file, file.name);
@@ -118,7 +116,7 @@ async function pickAndUpload(accept: string): Promise<string | null> {
 }
 
 export const api = {
-  // ---- collections (workspaces) ----
+
   listCollections: () => get<Collection[]>("/api/collections"),
   createCollection: (name: string, description = "") => post<Collection>("/api/collections", { name, description }),
   updateCollection: (id: number, body: { name?: string; description?: string }) => patch<Collection>(`/api/collections/${id}`, body),
@@ -130,7 +128,6 @@ export const api = {
   checkUploadConflicts: (collectionId: number, files: { name: string; path: string }[]) =>
     post<ConflictCheckResult>(`/api/collections/${collectionId}/upload/check`, { files }),
 
-  // ---- search & documents ----
   stats: () => get<LibraryStats>("/api/stats"),
   search: (text: string, tags: string[], ext: string | null, collectionId: number | null, limit: number, offset: number, sort: string | null = null, desc = false) =>
     post<SearchHit[]>("/api/search", { text, tags, ext, collectionId, limit, offset, sort, desc }),
@@ -139,7 +136,7 @@ export const api = {
   getDocument: (id: number) => get<Doc | null>(`/api/documents/${id}`),
   getContent: (id: number) => get<string>(`/api/documents/${id}/content`),
   renderPreview: (id: number, page: number, scale: number) => get<ArrayBuffer>(`/api/documents/${id}/render${qs({ page, scale })}`),
-  /** browser downloads the original file; the server owns its storage path */
+
   openDocument: (id: number) => {
     window.open(`/api/documents/${id}/file`, "_blank");
     return Promise.resolve();
@@ -152,7 +149,7 @@ export const api = {
     window.open(`/api/documents/${id}/versions/${version}/download`, "_blank");
     return Promise.resolve();
   },
-  /** converts an Office document on the server and downloads the resulting PDF */
+
   exportPdf: async (id: number): Promise<string> => {
     const res = await fetch(`/api/documents/${id}/export-pdf`, { method: "POST" });
     if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
@@ -164,16 +161,13 @@ export const api = {
     return name;
   },
 
-  // ---- tags ----
   listTags: () => get<Tag[]>("/api/tags"),
   tagDocument: (id: number, name: string) => post<void>(`/api/documents/${id}/tags`, { name }),
   untagDocument: (id: number, name: string) => del<void>(`/api/documents/${id}/tags${qs({ name })}`),
 
-  // ---- settings ----
   getIndexLimits: () => get<IndexLimits>("/api/settings/index-limits"),
   setIndexLimits: (limits: IndexLimits) => put<IndexLimits>("/api/settings/index-limits", limits),
 
-  // ---- fonts ----
   fontFamilies: () => get<string[]>("/api/fonts"),
   listFonts: () => get<string[]>("/api/fonts"),
   listFontFiles: () => get<FontFileInfo[]>("/api/fonts/files"),
@@ -187,17 +181,14 @@ export const api = {
   deleteFontFile: (name: string) => del<void>(`/api/fonts/files${qs({ name })}`),
 };
 
-// ---- editing ----
-
-/** State of a PDF page-editing session after any change. */
 export interface EditState {
   session: number;
   pages: number;
-  /** `/Rotate` of each page: 0, 90, 180 or 270 */
+
   rotations: number[];
   canUndo: boolean;
   canRedo: boolean;
-  /** changes whenever the document does; keys the page thumbnails */
+
   revision: number;
 }
 
@@ -272,7 +263,6 @@ export interface DocxEdit {
   table?: { rows: number; cols: number; row: number; col: number } | null;
 }
 
-/** Opens the browser's file picker for a picture and uploads it; returns an opaque upload id. */
 export async function pickImagePath(): Promise<string | null> {
   return pickAndUpload(IMAGE_ACCEPT);
 }
@@ -328,16 +318,16 @@ export const pdfEdit = {
   close: (session: number) => del<void>(`/api/pdf-edit/${session}`),
   rotate: (session: number, pages: number[], degrees: number) => post<EditState>(`/api/pdf-edit/${session}/rotate`, { pages, degrees }),
   delete: (session: number, pages: number[]) => post<EditState>(`/api/pdf-edit/${session}/delete`, { pages }),
-  /** move `pages` so they start at position `to` of the resulting document */
+
   move: (session: number, pages: number[], to: number) => post<EditState>(`/api/pdf-edit/${session}/move`, { pages, to }),
   insertBlank: (session: number, at: number) => post<EditState>(`/api/pdf-edit/${session}/insert-blank`, { at }),
-  /** asks for a local PDF, uploads it and inserts its pages; null when cancelled */
+
   insertPdf: async (session: number, at: number): Promise<EditState | null> => {
     const uploadId = await pickPdfPath();
     if (!uploadId) return null;
     return post<EditState>(`/api/pdf-edit/${session}/insert-pdf`, { at, uploadId });
   },
-  /** adds content to pages; for an image asks for and uploads a local picture; null when cancelled */
+
   addContent: async (session: number, pages: number[], spec: AddSpec): Promise<EditState | null> => {
     let uploadId: string | undefined;
     if (spec.kind === "image") {
@@ -354,7 +344,7 @@ export const pdfEdit = {
     post<EditState>(`/api/pdf-edit/${session}/item/delete`, { page, kind, index }),
   itemPlace: (session: number, page: number, kind: ItemKind, index: number, rect: [number, number, number, number]) =>
     post<EditState>(`/api/pdf-edit/${session}/item/place`, { page, kind, index, rect }),
-  /** asks for a local picture, uploads it and draws it in place of one on the page; null when cancelled */
+
   imageReplace: async (session: number, page: number, kind: ItemKind, index: number): Promise<EditState | null> => {
     const uploadId = await pickImagePath();
     if (!uploadId) return null;
@@ -362,7 +352,7 @@ export const pdfEdit = {
   },
   addTextAt: (session: number, page: number, rect: [number, number, number, number], text: string, format: TextFormat) =>
     post<EditState>(`/api/pdf-edit/${session}/add-text`, { page, rect, text, format }),
-  /** asks for a local picture, uploads it and adds it where the user clicked or dragged; null when cancelled */
+
   addImageAt: async (session: number, page: number, rect: [number, number, number, number]): Promise<EditState | null> => {
     const uploadId = await pickImagePath();
     if (!uploadId) return null;
@@ -385,9 +375,9 @@ export const pdfEdit = {
   undo: (session: number) => post<EditState>(`/api/pdf-edit/${session}/undo`),
   redo: (session: number) => post<EditState>(`/api/pdf-edit/${session}/redo`),
   render: (session: number, page: number, scale: number) => get<ArrayBuffer>(`/api/pdf-edit/${session}/render${qs({ page, scale })}`),
-  /** saves the working copy over the current file as a new document version */
+
   saveVersion: (session: number) => post<DocumentVersion>(`/api/pdf-edit/${session}/save`),
-  /** downloads the selected pages as a new PDF */
+
   extract: async (session: number, pages: number[]): Promise<string> => {
     const res = await fetch(`/api/pdf-edit/${session}/extract`, {
       method: "POST",

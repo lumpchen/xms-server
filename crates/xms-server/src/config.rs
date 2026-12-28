@@ -1,27 +1,23 @@
-//! Server configuration: parsed once at startup from CLI flags and environment variables.
-//! All storage locations live on the server side; clients never see or choose them.
-
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use anyhow::{anyhow, Context};
 
-/// Default request size cap for uploads: 512 MB (override with `XMS_MAX_UPLOAD_MB`).
 const DEFAULT_MAX_UPLOAD_MB: u64 = 512;
 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub bind: SocketAddr,
     pub data_dir: PathBuf,
-    /// xms-core library database (documents, full-text index, tags).
+
     pub library_db: PathBuf,
-    /// CMS metadata database (collections), isolated from xms-core's schema.
+
     pub cms_db: PathBuf,
-    /// Managed content storage root (`<data_dir>/content`).
+
     pub content_dir: PathBuf,
-    /// Managed font directory (`<data_dir>/fonts`) loaded by the document renderers.
+
     pub fonts_dir: PathBuf,
-    /// Built frontend directory served for non-API routes.
+
     pub web_dir: PathBuf,
     pub watch_fs: bool,
     pub max_upload_bytes: usize,
@@ -63,7 +59,7 @@ fn env_max_upload_bytes() -> usize {
 }
 
 impl Config {
-    /// Parse arguments. `Ok(None)` means `--help` was printed.
+
     pub fn from_args() -> anyhow::Result<Option<Self>> {
         let mut bind = env_or("XMS_BIND", "127.0.0.1:8787");
         let mut data_dir = PathBuf::from(env_or("XMS_DATA_DIR", "./data"));
@@ -105,7 +101,6 @@ impl Config {
         }))
     }
 
-    /// Scratch directory for server-side derived files (exports, temporary renders).
     pub fn tmp_dir(&self) -> PathBuf {
         self.data_dir.join("tmp")
     }

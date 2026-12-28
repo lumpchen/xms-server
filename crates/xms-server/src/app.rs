@@ -1,5 +1,3 @@
-//! Composition root: assemble module routers and static frontend hosting.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -14,7 +12,6 @@ use crate::context::AppContext;
 use crate::events::events;
 use crate::modules::{ai, content, editing, fonts, health, jobs_api, library, settings};
 
-/// All `/api/*` routes.
 fn api_router(ctx: Arc<AppContext>) -> Router {
     let max_upload = ctx.config.max_upload_bytes;
     Router::new()
@@ -31,7 +28,6 @@ fn api_router(ctx: Arc<AppContext>) -> Router {
         .with_state(ctx)
 }
 
-/// Build the full application router: `/api` endpoints plus the SPA served from `web_dir`.
 pub fn build_router(ctx: Arc<AppContext>, web_dir: &Path) -> Router {
     let index = web_dir.join("index.html");
     let static_files = ServeDir::new(web_dir).not_found_service(ServeFile::new(index));

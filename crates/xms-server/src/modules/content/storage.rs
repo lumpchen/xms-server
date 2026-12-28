@@ -1,6 +1,3 @@
-//! Managed content storage behind a trait, so the domain service never depends on local
-//! filesystem layout and can later be backed by object storage / S3.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context, Result};
@@ -12,31 +9,29 @@ pub struct SavedFile {
 }
 
 pub trait ContentStorage: Send + Sync {
-    /// Create the storage root; safe to call multiple times.
+
     fn ensure_ready(&self) -> Result<()>;
-    /// Ensure a collection's directory exists and return its absolute path (internal use only).
+
     fn ensure_collection_dir(&self, collection_id: i64) -> Result<PathBuf>;
-    /// Persist one uploaded file in the collection's directory, optionally inside a sanitized
-    /// relative subdirectory (filename sanitized, collisions renamed).
+
     fn save_file(&self, collection_id: i64, relative_dir: Option<&str>, filename: &str, bytes: &[u8]) -> Result<SavedFile>;
-    /// Resolve the destination path of an upload without creating directories or writing.
+
     fn resolve_path(&self, collection_id: i64, relative_dir: Option<&str>, filename: &str) -> Result<PathBuf>;
-    /// Replace the destination file in place (used by overwrite / new-version uploads).
+
     fn overwrite_file(&self, collection_id: i64, relative_dir: Option<&str>, filename: &str, bytes: &[u8]) -> Result<SavedFile>;
-    /// Copy the current file into `<content>/versions/<document_id>/v<version>-<name>` and return
-    /// its path relative to the managed content root.
+
     fn archive_file(&self, document_id: i64, source_path: &Path, version: i64) -> Result<String>;
-    /// Path of `path` relative to the managed content root (uses `/` separators).
+
     fn relative_to_root(&self, path: &Path) -> Result<String>;
-    /// Resolve a stored relative path inside the managed content root.
+
     fn resolve_relative(&self, relative: &str) -> Result<PathBuf>;
-    /// Remove stored version files of a document (`versions/<document_id>/`).
+
     fn delete_version_dir(&self, document_id: i64) -> Result<()>;
-    /// Whether `path` lies inside the managed storage root.
+
     fn contains(&self, path: &Path) -> bool;
-    /// Remove a stored file (no-op when it is already gone).
+
     fn delete_file(&self, path: &Path) -> Result<()>;
-    /// Remove a collection's directory and everything in it.
+
     fn delete_collection_dir(&self, collection_id: i64) -> Result<()>;
 }
 
@@ -51,7 +46,6 @@ impl LocalContentStorage {
         Self { root, collections_root }
     }
 
-    /// Canonical absolute path of the storage root (available after `ensure_ready`).
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -61,7 +55,6 @@ impl LocalContentStorage {
     }
 }
 
-/// Keep only the base file name, rejecting empty names, `.` / `..` and NUL bytes.
 pub fn sanitize_filename(raw: &str) -> Result<String> {
     let base = raw.rsplit(['/', '\\']).next().unwrap_or("").trim();
     if base.is_empty() || base == "." || base == ".." || base.contains('\0') {
@@ -85,7 +78,6 @@ pub fn sanitize_filename(raw: &str) -> Result<String> {
     }
 }
 
-/// Optional relative subdirectory under the collection directory (no absolute paths, no `..`).
 fn sanitize_relative_dir(raw: &str) -> Result<PathBuf> {
     let mut out = PathBuf::new();
     for part in raw.split(['/', '\\']) {
@@ -101,7 +93,6 @@ fn sanitize_relative_dir(raw: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
-/// Don't overwrite existing uploads: `name.ext`, `name-1.ext`, `name-2.ext`, ...
 fn unique_path(dir: &Path, name: &str) -> PathBuf {
     let first = dir.join(name);
     if !first.exists() {

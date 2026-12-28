@@ -1,6 +1,3 @@
-//! Document preview endpoints (thumbnails, rendered pages, page layers, Excel grid).
-//! Addressed by document id only; internal storage paths stay on the server.
-
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -37,7 +34,6 @@ fn png_response(bytes: Vec<u8>) -> Response {
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-/// `GET /api/documents/{id}/thumbnail`
 async fn get_thumbnail(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>) -> ApiResult<Response> {
     let png = with_library(&ctx, move |l| l.get_thumbnail(id)).await?;
     Ok(png_response(png.unwrap_or_default()))
@@ -55,7 +51,6 @@ fn default_scale() -> f64 {
     1.0
 }
 
-/// `GET /api/documents/{id}/render?page=0&scale=1.5`
 async fn render_preview(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>, Query(q): Query<RenderQuery>) -> ApiResult<Response> {
     let png = with_library(&ctx, move |l| l.render_preview(id, q.page, q.scale)).await?;
     Ok(png_response(png))
@@ -67,7 +62,6 @@ pub struct PageQuery {
     pub page: usize,
 }
 
-/// `GET /api/documents/{id}/page-layer?page=0`
 async fn page_layer(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>, Query(q): Query<PageQuery>) -> ApiResult<Json<PageLayer>> {
     with_library(&ctx, move |l| l.page_layer(id, q.page)).await.map(Json)
 }

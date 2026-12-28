@@ -1,6 +1,3 @@
-//! Keeps the index fresh: watches every managed collection folder and, after the file system has
-//! been quiet for a moment, kicks off an incremental scan (unchanged files are skipped by size+mtime).
-
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -11,7 +8,6 @@ use xms_core::{is_skipped_dir_name, is_temp_file_name, Library, DEFAULT_EXTENSIO
 
 use super::scanner::Scanner;
 
-/// Wait this long after the last change before scanning (editors and downloads write in bursts).
 const QUIET: Duration = Duration::from_secs(2);
 
 pub struct Watch {
@@ -19,16 +15,14 @@ pub struct Watch {
     pub(crate) watcher: Mutex<Option<RecommendedWatcher>>,
 }
 
-/// Create the debounce channel. Feed the receiver to [`spawn_debounce_thread`].
 pub fn channel() -> (Watch, Receiver<()>) {
     let (tx, rx) = mpsc::channel::<()>();
     (Watch { tx: Mutex::new(tx), watcher: Mutex::new(None) }, rx)
 }
 
-/// Starts the debounce thread. Call [`Scanner::rewatch`] after adding/removing collections.
 pub fn spawn_debounce_thread(scanner: Arc<Scanner>, rx: Receiver<()>) {
     std::thread::spawn(move || {
-        // block for the first event, then wait until things go quiet
+
         while rx.recv().is_ok() {
             while rx.recv_timeout(QUIET).is_ok() {}
             scanner.trigger_scan();
@@ -36,7 +30,6 @@ pub fn spawn_debounce_thread(scanner: Arc<Scanner>, rx: Receiver<()>) {
     });
 }
 
-/// Does a change at `path` (under `root`) deserve a rescan?
 fn relevant(path: &std::path::Path, root: &std::path::Path) -> bool {
     let Ok(rel) = path.strip_prefix(root) else { return false };
     if rel.components().any(|c| is_skipped_dir_name(&c.as_os_str().to_string_lossy())) {
@@ -54,7 +47,6 @@ fn relevant(path: &std::path::Path, root: &std::path::Path) -> bool {
     }
 }
 
-/// Replace the watcher with one covering the sources currently in the library.
 pub fn rewatch(scanner: &Arc<Scanner>) {
     let roots: Vec<PathBuf> = match Library::open(&scanner.library_db).and_then(|l| l.list_sources()) {
         Ok(s) => s.into_iter().map(|s| PathBuf::from(s.path)).collect(),
@@ -71,7 +63,7 @@ pub fn rewatch(scanner: &Arc<Scanner>) {
                 let _ = tx.send(());
             }
         }
-        // e.g. the OS event buffer overflowed: some changes were lost, so rescan to be safe
+
         Err(_) => {
             let _ = tx.send(());
         }

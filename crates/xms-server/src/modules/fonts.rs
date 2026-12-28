@@ -1,7 +1,3 @@
-//! Font management: upload / list / delete server-managed fonts under `<data_dir>/fonts`.
-//! Uploaded fonts are loaded into the shared xms-core renderer font databases so Word/PowerPoint
-//! previews, rendering and editing can use them. No client filesystem paths are exposed.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -18,7 +14,7 @@ use crate::context::AppContext;
 use crate::error::{run_blocking, ApiError, ApiResult};
 
 const FONT_EXTS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
-/// Same per-file limit as xms-core's font loader.
+
 const MAX_FONT_BYTES: usize = 96 * 1024 * 1024;
 
 pub fn router(max_upload_bytes: usize) -> Router<Arc<AppContext>> {
@@ -45,7 +41,7 @@ pub struct FontFileInfo {
     pub size: u64,
     pub modified: u64,
     pub format: String,
-    /// Faces contained in the file (collections like .ttc/.otc can contain several).
+
     pub faces: Vec<FontFaceInfo>,
 }
 
@@ -119,7 +115,6 @@ fn style_name(weight: u16, italic: bool) -> String {
     if italic { format!("{base} Italic") } else { base.to_string() }
 }
 
-/// Pick the best localized name for one of the requested name IDs (prefer Windows English).
 fn pick_name(face: &Face<'_>, ids: &[u16]) -> Option<String> {
     for id in ids {
         let mut best: Option<(u8, String)> = None;
@@ -157,7 +152,6 @@ fn pick_name(face: &Face<'_>, ids: &[u16]) -> Option<String> {
     None
 }
 
-/// Read family / style names from a font file (supports .ttf, .otf, .ttc, .otc).
 fn parse_faces(data: &[u8], fallback_name: &str) -> Vec<FontFaceInfo> {
     let count = ttf_parser::fonts_in_collection(data).unwrap_or(1);
     let mut faces = Vec::new();
@@ -190,13 +184,11 @@ fn parse_faces(data: &[u8], fallback_name: &str) -> Vec<FontFaceInfo> {
     faces
 }
 
-/// `GET /api/fonts` — font family names available to the document renderers (no paths).
 async fn list_families() -> Json<Vec<String>> {
     let fams = tokio::task::spawn_blocking(xms_core::fonts::available_families).await.unwrap_or_default();
     Json(fams)
 }
 
-/// `GET /api/fonts/files` — uploaded font files in the managed font directory.
 async fn list_files(State(ctx): State<Arc<AppContext>>) -> ApiResult<Json<Vec<FontFileInfo>>> {
     let dir = ctx.config.fonts_dir.clone();
     let files = run_blocking(move || -> Result<Vec<FontFileInfo>> {
@@ -240,7 +232,6 @@ async fn list_files(State(ctx): State<Arc<AppContext>>) -> ApiResult<Json<Vec<Fo
     Ok(Json(files))
 }
 
-/// `POST /api/fonts/upload` — multipart `file` fields (.ttf/.otf/.ttc/.otc).
 async fn upload_fonts(State(ctx): State<Arc<AppContext>>, mut multipart: Multipart) -> ApiResult<Json<FontUploadResult>> {
     let mut uploads: Vec<(String, Vec<u8>)> = Vec::new();
     while let Some(field) = multipart
@@ -282,7 +273,7 @@ async fn upload_fonts(State(ctx): State<Arc<AppContext>>, mut multipart: Multipa
             let final_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
             saved.push(UploadedFont { name: final_name, size: bytes.len() as u64 });
         }
-        // Load the new fonts into the renderer font DBs (also drops cached layouts).
+
         let dir = fonts_dir.to_string_lossy().into_owned();
         xms_core::fonts::apply(&[dir]);
         Ok(saved)
@@ -297,7 +288,6 @@ pub struct DeleteFontQuery {
     pub name: String,
 }
 
-/// `DELETE /api/fonts/files?name=` — remove a managed font file.
 async fn delete_file(State(ctx): State<Arc<AppContext>>, Query(q): Query<DeleteFontQuery>) -> ApiResult<StatusCode> {
     let fonts_dir = ctx.config.fonts_dir.clone();
     let name = q.name;

@@ -24,7 +24,6 @@ interface FontFamilyGroup {
 
 const FONT_EXTS = new Set(["ttf", "otf", "ttc", "otc"]);
 
-/** Group uploaded font faces by family (case-insensitive); variants are ordered by weight/style. */
 function groupFonts(files: FontFileInfo[]): FontFamilyGroup[] {
   const map = new Map<string, FontFamilyGroup>();
   for (const file of files) {

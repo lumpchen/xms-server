@@ -1,6 +1,3 @@
-//! CMS content use cases. Depends only on abstractions: `CollectionRepository`,
-//! `ContentStorage`, and the shared `xms-core` `Library` for document indexing.
-
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -36,7 +33,7 @@ fn now_secs() -> i64 {
 }
 
 impl ContentService {
-    /// Initialize CMS metadata storage and ensure a default collection exists.
+
     pub fn new(
         config: Arc<Config>,
         repo: Arc<dyn CollectionRepository>,
@@ -77,7 +74,6 @@ impl ContentService {
         Ok(n.to_string())
     }
 
-    /// Register (or refresh) the xms-core source that backs this collection's directory.
     fn register_source(&self, collection: &Collection) -> Result<i64> {
         let dir = self.storage.ensure_collection_dir(collection.id)?;
         let path = dir.to_string_lossy().into_owned();
@@ -102,8 +98,6 @@ impl ContentService {
             updated_at: c.updated_at,
         })
     }
-
-    // ---- collections ----
 
     pub fn list_collections(&self) -> Result<Vec<CollectionView>> {
         let collections = self.repo.list()?;
@@ -144,7 +138,7 @@ impl ContentService {
                 self.view_of(fresh)
             }
             Err(e) => {
-                // roll back metadata/storage if xms-core source registration fails
+
                 let _ = self.storage.delete_collection_dir(collection.id);
                 let _ = self.repo.delete(collection.id);
                 Err(e)
@@ -168,7 +162,7 @@ impl ContentService {
         let Some(collection) = self.repo.get(id)? else { return Ok(false) };
         if let Some(sid) = collection.source_id {
             let lib = self.open_library()?;
-            // Remove the internal source and all indexed documents it owns.
+
             if lib.list_sources()?.iter().any(|s| s.id == sid) {
                 lib.remove_source(sid)?;
             }
@@ -184,9 +178,6 @@ impl ContentService {
         Ok(removed)
     }
 
-    // ---- lookups used by the library/search module ----
-
-    /// Internal xms-core source id for a collection, or `None` when the collection does not exist.
     pub fn source_for_collection(&self, id: i64) -> Result<Option<i64>> {
         let Some(mut collection) = self.repo.get(id)? else { return Ok(None) };
         if collection.source_id.is_none() {
@@ -196,14 +187,10 @@ impl ContentService {
         Ok(collection.source_id)
     }
 
-    /// Mapping from internal xms-core source id to public collection id.
     pub fn source_to_collection_map(&self) -> Result<HashMap<i64, i64>> {
         Ok(self.repo.list()?.into_iter().filter_map(|c| c.source_id.map(|sid| (sid, c.id))).collect())
     }
 
-    // ---- uploads ----
-
-    /// Detect uploads that would collide with an existing file in the same collection folder.
     pub fn check_conflicts(&self, collection_id: i64, items: Vec<ConflictCheckItem>) -> Result<Vec<ConflictItem>> {
         if self.repo.get(collection_id)?.is_none() {
             return Err(anyhow!("collection {collection_id} not found"));
@@ -243,7 +230,6 @@ impl ContentService {
         Ok(UploadResult { saved, collection_id: collection.id })
     }
 
-    /// Overwrite an existing file in place (no extra version); forces re-index of the document.
     fn upload_overwrite(&self, collection: &Collection, input: &UploadInput) -> Result<SavedFile> {
         let target = self.storage.resolve_path(collection.id, input.relative_dir.as_deref(), &input.filename)?;
         if !target.is_file() {
@@ -264,7 +250,6 @@ impl ContentService {
         Ok(saved)
     }
 
-    /// Keep the current file as a historical version, then replace the current file with the upload.
     fn upload_new_version(&self, collection: &Collection, input: &UploadInput) -> Result<SavedFile> {
         let target = self.storage.resolve_path(collection.id, input.relative_dir.as_deref(), &input.filename)?;
         if !target.is_file() {
@@ -273,16 +258,15 @@ impl ContentService {
         let target_str = target.to_string_lossy().into_owned();
         let lib = self.open_library()?;
         let Some(doc) = lib.get_document_by_path(&target_str)? else {
-            // File not indexed yet: overwrite in place; the next scan indexes it.
+
             return self.storage.overwrite_file(collection.id, input.relative_dir.as_deref(), &input.filename, &input.bytes);
         };
         let current_file = PathBuf::from(&doc.path);
         let latest = self.versions.latest_for_document(doc.id)?;
         let old_version = latest.as_ref().map(|v| v.version).unwrap_or(1);
 
-        // 1. copy the old current file into the version archive
         let archived_rel = self.storage.archive_file(doc.id, &current_file, old_version)?;
-        // 2. the old current row (if any) now points at the archive; create implicit v1 if none
+
         match latest {
             Some(v) => self.versions.set_file_path(v.id, &archived_rel, false)?,
             None => {
@@ -290,9 +274,9 @@ impl ContentService {
                 self.versions.insert_version(doc.id, collection.id, old_version, &doc.name, &archived_rel, old_size, doc.mtime, false)?;
             }
         }
-        // 3. replace the current file
+
         let saved = self.storage.overwrite_file(collection.id, input.relative_dir.as_deref(), &input.filename, &input.bytes)?;
-        // 4. record the new current version
+
         let current_rel = self.storage.relative_to_root(&target)?;
         let new_version = old_version + 1;
         self.versions.insert_version(
@@ -305,15 +289,12 @@ impl ContentService {
             now_secs(),
             true,
         )?;
-        // 5. re-extract even if size + mtime (seconds) happen to be unchanged
+
         let lib2 = self.open_library()?;
         lib2.requeue_document(doc.id)?;
         Ok(saved)
     }
 
-    // ---- editing (editing sessions save their working copy as a new version) ----
-
-    /// Name, extension and managed path of a document (for opening a server-side editing session).
     pub fn document_target(&self, document_id: i64) -> Result<Option<(String, String, PathBuf)>> {
         let lib = self.open_library()?;
         let Some(doc) = lib.get_document(document_id)? else { return Ok(None) };
@@ -324,9 +305,6 @@ impl ContentService {
         Ok(Some((doc.name, doc.ext, path)))
     }
 
-    /// Save the working copy of an editing session over the current file and record it as a new
-    /// version: the previous current file is archived first, the document keeps its id/tags and is
-    /// re-queued for indexing.
     pub fn save_edited_version(&self, document_id: i64, bytes: &[u8]) -> Result<VersionView> {
         let lib = self.open_library()?;
         let Some(doc) = lib.get_document(document_id)? else {
@@ -347,7 +325,6 @@ impl ContentService {
         let latest = self.versions.latest_for_document(doc.id)?;
         let old_version = latest.as_ref().map(|v| v.version).unwrap_or(1);
 
-        // 1. keep the previous current file as a version
         let archived_rel = self.storage.archive_file(doc.id, &target, old_version)?;
         if let Some(v) = &latest {
             self.versions.set_file_path(v.id, &archived_rel, false)?;
@@ -356,7 +333,6 @@ impl ContentService {
             self.versions.insert_version(doc.id, collection_id, old_version, &doc.name, &archived_rel, old_size, doc.mtime, false)?;
         }
 
-        // 2. replace the current file atomically with the edited bytes
         let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
         let tmp = dir.join(format!(".xms-edit-{}-{}.tmp", doc.id, std::process::id()));
         std::fs::write(&tmp, bytes).with_context(|| format!("write edited document {}", tmp.display()))?;
@@ -367,7 +343,6 @@ impl ContentService {
         let size = bytes.len() as i64;
         let now = now_secs();
 
-        // 3. record the new current version
         let new_version = old_version + 1;
         let current_rel = self.storage.relative_to_root(&target)?;
         let row = self.versions.insert_version(
@@ -381,7 +356,6 @@ impl ContentService {
             true,
         )?;
 
-        // 4. drop parsed previews and re-index the edited file
         lib.requeue_document(doc.id)?;
         drop(lib);
         xms_core::preview::clear_parsed();
@@ -396,10 +370,6 @@ impl ContentService {
         })
     }
 
-    // ---- document versions ----
-
-    /// Version history of a document, newest first. A document without stored versions has an
-    /// implicit version 1 (the current file).
     pub fn list_versions(&self, document_id: i64) -> Result<Option<Vec<VersionView>>> {
         let lib = self.open_library()?;
         let Some(doc) = lib.get_document(document_id)? else { return Ok(None) };
@@ -428,7 +398,6 @@ impl ContentService {
         ))
     }
 
-    /// Bytes + filename of a stored version (or of the current file for an implicit version 1).
     pub fn version_download(&self, document_id: i64, version: i64) -> Result<Option<(String, Vec<u8>)>> {
         let lib = self.open_library()?;
         let Some(doc) = lib.get_document(document_id)? else { return Ok(None) };
@@ -445,8 +414,6 @@ impl ContentService {
         let bytes = std::fs::read(&path)?;
         Ok(Some((row.name, bytes)))
     }
-
-    // ---- document deletion (managed storage + index) ----
 
     pub fn delete_documents(&self, ids: Vec<i64>) -> DeleteResult {
         let mut deleted = Vec::new();

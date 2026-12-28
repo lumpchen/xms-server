@@ -1,11 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { en as enCms } from "./i18n/en.cms";
 
-/**
- * Interface language. The Chinese text itself is the key: `t("扫描")` is returned as written for Chinese and looked up
- * in the English dictionaries otherwise (a missing entry falls back to the Chinese, never to nothing).
- * `{name}` placeholders are filled from `vars`: `t("第 {n} 页", { n: 3 })`.
- */
 export type Lang = "zh" | "en";
 export const LANGS: { code: Lang; label: string }[] = [
   { code: "zh", label: "中文" },
@@ -20,7 +15,7 @@ function initial(): Lang {
     const saved = localStorage.getItem(KEY);
     if (saved === "zh" || saved === "en") return saved;
   } catch {
-    /* storage unavailable */
+
   }
   return typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
 }
@@ -39,13 +34,12 @@ export function setLang(lang: Lang) {
   try {
     localStorage.setItem(KEY, lang);
   } catch {
-    /* storage unavailable */
+
   }
   if (typeof document !== "undefined") document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   listeners.forEach((l) => l());
 }
 
-/** Re-renders the calling component when the language changes. Call it in the app root (children re-render with it). */
 export function useLang(): Lang {
   return useSyncExternalStore(
     (cb) => {

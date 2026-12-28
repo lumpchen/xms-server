@@ -1,6 +1,3 @@
-//! AI / Q&A module placeholder. Model configuration and secrets are server-side only;
-//! endpoints are declared but not implemented yet.
-
 use std::sync::Arc;
 
 use axum::Router;

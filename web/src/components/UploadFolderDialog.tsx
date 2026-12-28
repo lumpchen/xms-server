@@ -12,7 +12,7 @@ interface Props {
   folderName: string;
   files: FolderFile[];
   onClose: () => void;
-  /** Called after uploading (success or partial) so the list can refresh. */
+
   onComplete: (uploadedCount: number) => void | Promise<void>;
 }
 

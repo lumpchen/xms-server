@@ -1,6 +1,3 @@
-//! HTTP controllers for content management. Thin layer: parse HTTP input, call
-//! `ContentService` on a blocking worker, map results/errors. No filesystem details here.
-
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -68,7 +65,7 @@ async fn delete_collection(State(ctx): State<Arc<AppContext>>, Path(id): Path<i6
 }
 
 async fn upload(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>, mut multipart: Multipart) -> ApiResult<Json<UploadResult>> {
-    // verify the collection exists before consuming the body
+
     let content = ctx.content.clone();
     let exists = run_blocking(move || content.get_collection(id)).await?.is_some();
     if !exists {
@@ -123,7 +120,6 @@ async fn upload(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>, mut mul
     Ok(Json(result))
 }
 
-/// `POST /api/collections/{id}/upload/check` — preflight check for existing same-name files.
 async fn check_upload_conflicts(
     State(ctx): State<Arc<AppContext>>,
     Path(id): Path<i64>,
@@ -155,14 +151,12 @@ async fn delete_document(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/documents/{id}/versions` — version history (newest first).
 async fn list_versions(State(ctx): State<Arc<AppContext>>, Path(id): Path<i64>) -> ApiResult<Json<Vec<VersionView>>> {
     let content = ctx.content.clone();
     let versions = run_blocking(move || content.list_versions(id)).await?;
     versions.map(Json).ok_or_else(|| ApiError::not_found("document not found"))
 }
 
-/// `GET /api/documents/{id}/versions/{version}/download` — download a stored version.
 async fn download_version(State(ctx): State<Arc<AppContext>>, Path((id, version)): Path<(i64, i64)>) -> ApiResult<Response> {
     let content = ctx.content.clone();
     let found = run_blocking(move || content.version_download(id, version)).await?;

@@ -30,20 +30,18 @@ interface Props {
 }
 
 const TEXT_EXTS = new Set(["txt", "md", "csv", "log", "json", "xml", "yaml", "yml"]);
-/** Pictures are drawn once (the renderer caps their longer side). */
+
 const PICTURE_EXTS = new Set(["png", "jpg", "jpeg", "bmp", "webp", "tif", "tiff"]);
 
-/** Render resolution of the viewer (the side pane uses 1.6). A zoom of 100% shows the page at scale 1. */
 const VIEW_SCALE = 2.5;
-/** The page is re-rendered at the zoom's own resolution up to this scale (a screen pixel is a render pixel). */
+
 const MAX_RENDER = 6;
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 800;
 const ZOOM_STEP = 25;
-/** Breathing room around the page in fit mode. */
+
 const FIT_PAD = 60;
 
-/** What empty placeholders say on an edited slide. */
 const slidePrompts = () => ({
   title: t("单击此处添加标题"),
   subtitle: t("单击此处添加副标题"),
@@ -66,10 +64,9 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const [maxPage, setMaxPage] = useState<number | null>(null);
   const [draft, setDraft] = useState("1");
 
-  // "fit" = whole page visible in the view; a number = fixed zoom in percent
   const [zoom, setZoom] = useState<"fit" | number>("fit");
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
-  /** render scale of the picture shown, and the one wanted for the current zoom (settled after zooming) */
+
   const [imgScale, setImgScale] = useState(VIEW_SCALE);
   const [wantScale, setWantScale] = useState(VIEW_SCALE);
   const nextScale = useRef(VIEW_SCALE);
@@ -94,7 +91,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
-  // ---- editing ----
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
   const ext = doc?.ext.toLowerCase() ?? "";
@@ -112,11 +108,11 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const drev = dx.st?.revision ?? 0;
 
   const [organizing, setOrganizing] = useState(false);
-  /** text and pictures on the shown PDF page can be picked */
+
   const [editing, setEditing] = useState(false);
-  /** a text box or picture is being placed on the page by click or drag */
+
   const [placing, setPlacing] = useState<"text" | "image" | null>(null);
-  /** after adding text or a picture: what was added can be moved and retyped, nothing else is outlined */
+
   const [adding2, setAdding2] = useState(false);
   const [slides, setSlides] = useState(false);
   const [showing, setShowing] = useState(false);
@@ -243,13 +239,11 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     [last],
   );
 
-  // keep the shown page inside the document after pages were deleted or an edit was undone
   const docPages = st?.pages ?? dx.st?.pages;
   useEffect(() => {
     if (docPages != null && page >= docPages) go(docPages - 1, docPages - 1);
   }, [docPages, page, go]);
 
-  // a keyboard move can take the caret to another page: show it
   const caretPage = dx.st?.caret?.page;
   const caretKey = dx.st ? `${dx.st.revision}|${caretPage}|${dx.st.caret?.y}` : "";
   const pageRef = useRef(page);
@@ -259,7 +253,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [caretKey, textEnabled]);
 
-  // size of the viewing area, for fit mode
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -270,7 +263,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     return () => ro.disconnect();
   }, [doc, isText, pdfEnabled]);
 
-  // page size at 100% (rendered pixels / render scale)
   const base = nat && nat.w > 0 && nat.h > 0 && imgScale > 0 ? { w: nat.w / imgScale, h: nat.h / imgScale } : null;
   const fitPct =
     base && box && base.w > 0 && base.h > 0
@@ -278,7 +270,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       : 100;
   const pct = zoom === "fit" ? fitPct : zoom;
 
-  // after the page changed size, scroll so the anchored point stays where it was
   useLayoutEffect(() => {
     const a = anchor.current;
     const el = viewportRef.current;
@@ -291,7 +282,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     el.scrollTop += w.top + a.fy * w.height - (r.top + a.vy);
   }, [pct]);
 
-  // sharp text at any zoom: render at the screen's resolution for the zoom, in half steps, once zooming settles
   useEffect(() => {
     if (!doc || isText) return;
     if (PICTURE_EXTS.has(ext)) return;
@@ -303,7 +293,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pct, nat, imgScale, doc, isText, ext, textEnabled, pdfEnabled]);
 
-  // whether the page is larger than the view (then the mouse can drag it)
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -337,7 +326,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     };
   }, [panning]);
 
-  /** the point of the page that stays put while zooming */
   function zoomTo(p: number, at?: { x: number; y: number }) {
     const el = viewportRef.current;
     const pg = el?.querySelector(".cms-pv-wrap");
@@ -353,7 +341,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     setZoom(Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, p))));
   }
 
-  // render the current page (from the editing session when there is one)
   const pdfSession = pdfEnabled ? st?.session : undefined;
   const pdfRev = pdfEnabled ? st?.revision : undefined;
   const docSession = textEnabled ? dx.st?.session : undefined;
@@ -399,10 +386,10 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       })
       .catch((e) => {
         if (!live) return;
-        // a sharper picture that could not be made: the one on screen stays
+
         if (quiet) return;
         if (page > 0 && pdfSession == null && docSession == null) {
-          // ran past the last page (page count unknown, e.g. spreadsheets)
+
           const prev = page - 1;
           setMaxPage(prev);
           setPage(prev);
@@ -420,21 +407,18 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, isText, page, wantScale, pdfEnabled, pdfSession, pdfRev, textEnabled, docSession, drev, textKind, waitingPdf, waitingDoc, replaceImgUrl, ed.error, dx.error]);
 
-  // ---- editing: what the PDF tools act on is the shown page, or the selection in the page grid ----
   const targets = organizing ? sel : [page];
   const hasTarget = targets.length > 0;
   const scope = organizing ? t("所选 {n} 页", { n: sel.length }) : t("当前页");
   const lastSel = sel.length ? sel[sel.length - 1] : null;
-  /** where inserted pages go: after the selected pages in the grid, else after the shown page */
+
   const insertAt = organizing ? (lastSel != null ? lastSel + 1 : (st?.pages ?? 0)) : page + 1;
 
-  /** show the pages `from..from+count` after an edit that added them */
   function reveal(from: number, count: number, lastPage: number) {
     if (organizing) setSel(range(from, count));
     else go(from, lastPage);
   }
 
-  // ---- PowerPoint slide operations: what they act on is the selection in the slide grid ----
   const slideCount = dx.st?.pages ?? 0;
   const slideWork = dx.busy || !dx.st;
   const slideCopy = async () => {
@@ -456,7 +440,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     const n = sel.length;
     const to = { first: 0, earlier: sel[0] - 1, later: sel[n - 1] - n + 2, last: slideCount }[where];
     const start = Math.max(0, Math.min(to, slideCount - n));
-    if (sel.every((p, k) => p === start + k)) return; // already there
+    if (sel.every((p, k) => p === start + k)) return;
     slideMoveTo(sel, start);
   };
   const slideToggleHide = () => sel.length && dx.slideHide(sel);
@@ -486,7 +470,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     const n = sel.length;
     const to = { first: 0, earlier: sel[0] - 1, later: sel[n - 1] - n + 2, last: st.pages }[where];
     const start = Math.max(0, Math.min(to, st.pages - n));
-    if (sel.every((p, k) => p === start + k)) return; // already there
+    if (sel.every((p, k) => p === start + k)) return;
     movePages(sel, start);
   };
   const addContent = async (pagesTo: number[], spec: AddSpec) => {
@@ -547,7 +531,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     onBack();
   }
 
-  // keyboard: Esc back/exit edit, ←/→ (PageUp/PageDown) turn pages, +/- zoom, 0 fit, Ctrl+Z/Y undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (adding || encryptOpen || forensicOpen || showing) return;
@@ -846,10 +829,10 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
               onAdd={(k) => {
                 ed.setError(null);
                 if (k === "text" || k === "image") {
-                  // placed by clicking or dragging on the page, as in a page editor
+
                   setOrganizing(false);
                   setEditing(false);
-                  setAdding2(true); // keeps the page layer (and the text field) alive once the box is placed
+                  setAdding2(true);
                   setPlacing(placing === k ? null : k);
                   return;
                 }

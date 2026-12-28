@@ -1,5 +1,3 @@
-//! Document version metadata repository (CMS database, table `document_versions`).
-
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,7 +11,7 @@ pub struct DocumentVersion {
     pub collection_id: i64,
     pub version: i64,
     pub name: String,
-    /// Path relative to the managed content root (collections/... or versions/...).
+
     pub file_path: String,
     pub size: i64,
     pub created_at: i64,

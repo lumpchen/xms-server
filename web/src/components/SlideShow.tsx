@@ -4,7 +4,6 @@ import { showApi, type ShowInfo } from "../api";
 import { t } from "../i18n";
 import { startBuild, startTransition } from "./transitionGl";
 
-/** Pixels per slide point that fill `w` × `h` CSS pixels of screen exactly (one picture pixel per screen pixel). */
 function fitScale(w: number, h: number, slideW: number, slideH: number): number {
   const dpr = window.devicePixelRatio || 1;
   const k = Math.min((w * dpr) / Math.max(slideW, 1), (h * dpr) / Math.max(slideH, 1));
@@ -16,13 +15,6 @@ function clock(sec: number): string {
   return `${m}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-/**
- * A slide show: the slides one by one on a black full screen, with their transitions and build animations
- * (played by the backend from DeckCraft's show rules: hidden slides are skipped, builds go one click at a
- * time). → ↓ Space Enter PageDown or a click go on; ← ↑ Backspace PageUp or a right click go back; Home and
- * End jump; B blanks the screen; S shows the speaker notes; Esc leaves. Leaving reports the slide that was up.
- * `edit` is a text editing session of the same deck, whose working copy is shown instead of the file.
- */
 export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit: number | null; start: number; onExit: (page: number) => void }) {
   const root = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<ShowInfo | null>(null);
@@ -38,15 +30,14 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
   const [secs, setSecs] = useState(0);
   const session = useRef<number | null>(null);
   const infoRef = useRef<ShowInfo | null>(null);
-  /** bumped by every move: an older animation stops when it sees it has been overtaken */
+
   const turn = useRef(0);
-  /** the transition is on screen (a click finishes it instead of moving on) */
+
   const inTransition = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const exited = useRef(false);
   const fail = (e: unknown) => setErr(String(e));
 
-  /** A frame from the backend: width, height (u32 each), then RGBA. Put on the canvas as it is, with no encoding in between. */
   const show = useCallback((buf: ArrayBuffer) => {
     const c = canvas.current;
     if (!c || buf.byteLength < 8) return;
@@ -67,8 +58,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     setInfo(i);
   }, []);
 
-  // the parent hands in a new onExit on every render: keep the latest in a ref, so `exit` (and the
-  // effects that hold it) stay the same and a re-render of the parent can never end the show
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const exit = useCallback(() => {
@@ -79,7 +68,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Plays what a move led to: its transition, then its build step, then the slide at rest. */
   const play = useCallback(
     async (first: ShowInfo) => {
       const id = session.current;
@@ -89,20 +77,19 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
       let cur = first;
       accept(cur);
       if (cur.ended) return exit();
-      // one picture pixel per screen pixel for the slide at rest; motion is drawn a little smaller so frames come
-      // faster (a frame that is not ready in time is skipped, the clock never waits)
+
       const box = stage.current;
       const full = fitScale(box?.clientWidth || window.innerWidth, box?.clientHeight || window.innerHeight, cur.slideW, cur.slideH);
-      // motion frames are capped at about two megapixels: each one crosses from the backend to the page
+
       const cap = Math.sqrt(2_000_000 / Math.max(cur.slideW * cur.slideH, 1));
       const live = Math.min(full * 0.75, cap);
-      // the card scales the pictures smoothly, so a transition can use the full size up to about 3.5 megapixels
+
       const buildCap = Math.sqrt(2_500_000 / Math.max(cur.slideW * cur.slideH, 1));
       const glCap = Math.sqrt(3_500_000 / Math.max(cur.slideW * cur.slideH, 1));
       try {
         if (cur.transition > 0) {
           inTransition.current = true;
-          // the graphics card plays it: the slides and the layer placements come over once, then no frame crosses
+
           let played = false;
           const g = glCanvas.current;
           if (g) {
@@ -128,7 +115,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
                 });
                 if (alive()) player.draw(1);
                 if (alive()) {
-                  // the slide at rest goes under the picture first, so nothing blinks when the card lets go
+
                   show(await showApi.frame(id, "static", 0, full));
                 }
               } finally {
@@ -138,7 +125,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
             }
           }
           if (!played) {
-            // morph and the like: the backend draws each frame
+
             show(await showApi.frame(id, "transition", 0, live));
             const began = performance.now();
             for (;;) {
@@ -151,7 +138,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
           if (!alive()) return;
         }
         if (cur.playing) {
-          // the graphics card plays the build too, when the step is made of whole shapes moving (else the backend draws each frame)
+
           let played = false;
           const g = glCanvas.current;
           if (g) {
@@ -177,7 +164,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
                 });
                 if (alive()) player.draw(cur.stepDuration);
               } finally {
-                // stays up until the next picture has replaced it (the next lines draw it), so nothing blinks
+
                 player.dispose();
               }
             }
@@ -199,7 +186,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
         if (!alive()) return;
         show(rest);
         setGl(false);
-        // with the slide up and the screen quiet, draw the neighbours ahead (a click then only has to send them)
+
         if (alive()) void showApi.prefetch(id, full).catch(() => {});
       } catch (e) {
         inTransition.current = false;
@@ -214,7 +201,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
       const id = session.current;
       if (id == null || exited.current) return;
       setBlank(false);
-      // a click during a transition ends it where it is: the slide at rest
+
       if (inTransition.current && dir === "next") {
         const mine = ++turn.current;
         inTransition.current = false;
@@ -241,7 +228,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     [play, show],
   );
 
-  // open the show and play the first slide
   useEffect(() => {
     let live = true;
     showApi
@@ -261,11 +247,10 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
       if (session.current != null) showApi.close(session.current);
       session.current = null;
     };
-    // the show starts once
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // full screen; leaving it any other way (the browser's own Esc) ends the show too
   useEffect(() => {
     let entered = false;
     root.current?.requestFullscreen?.().catch(() => {});
@@ -280,7 +265,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     };
   }, [exit]);
 
-  // the keyboard belongs to the show: nothing under it (the viewer closes on Esc) sees these keys
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = e.key;
@@ -298,7 +282,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     return () => window.removeEventListener("keydown", onKey, true);
   }, [exit, move]);
 
-  // the pointer and the page number show while the mouse moves, then go
   const idle = useRef<number | undefined>(undefined);
   const wake = useCallback(() => {
     setHud(true);
@@ -310,7 +293,6 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
     return () => window.clearTimeout(idle.current);
   }, [wake]);
 
-  // how long the show has run (for the notes view)
   useEffect(() => {
     const began = Date.now();
     const h = window.setInterval(() => setSecs(Math.floor((Date.now() - began) / 1000)), 1000);
@@ -326,7 +308,7 @@ export function SlideShow({ docId, edit, start, onExit }: { docId: number; edit:
       onMouseMove={wake}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
-        // React events climb through the portal into the viewer underneath: keep them here
+
         e.stopPropagation();
         void move("next");
       }}

@@ -11,14 +11,14 @@ interface Props {
   session: number;
   revision: number;
   page: number;
-  /** CSS pixels per point */
+
   scale: number;
-  /** a new item is being placed: click, or drag a box, on the page */
+
   placing: "text" | "image" | null;
   onPlaced: () => void;
-  /** where the text format bar is shown (above the page) */
+
   barHost: HTMLElement | null;
-  /** every text and picture of the page can be picked; otherwise only what was added here */
+
   all: boolean;
 }
 
@@ -26,10 +26,9 @@ const idOf = (i: PageItem) => `${i.kind}:${i.index}`;
 const isText = (k: ItemKind) => k === "text" || k === "addedText";
 const hex = (c: Rgb) => "#" + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("");
 const unhex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as Rgb;
-const MIN_SIZE = 8; // points: the smallest a box can be dragged to
-const NEW_WIDTH = 200; // points: width of a text box made by a click
+const MIN_SIZE = 8;
+const NEW_WIDTH = 200;
 
-/** how the text of a field looks while it is typed */
 interface Look {
   family: FontFamily;
   bold: boolean;
@@ -39,14 +38,13 @@ interface Look {
   color: string;
 }
 
-/** the text field on the page: a new box (not in the document until confirmed) or an existing item */
 interface Typing {
-  /** the item being retyped; null for a new box */
+
   item: PageItem | null;
   rect: Rect;
   text: string;
   look: Look;
-  /** the look it started with, to send only what changed */
+
   from: Look;
 }
 
@@ -75,7 +73,6 @@ const lookOf = (i: PageItem): Look => ({
 });
 const DEFAULT_LOOK: Look = { family: "helvetica", bold: false, italic: false, align: "left", size: 14, color: "#000000" };
 
-/** only the fields of `a` that differ from `b` */
 function changes(a: Look, b: Look): TextFormat {
   const f: TextFormat = {};
   if (a.family !== b.family) f.family = a.family;
@@ -88,7 +85,7 @@ function changes(a: Look, b: Look): TextFormat {
 }
 
 function TextBar({ look, onChange, disabled }: { look: Look; onChange: (l: Look) => void; disabled: boolean }) {
-  const keep = (e: React.MouseEvent) => e.preventDefault(); // buttons must not take the focus from the text field
+  const keep = (e: React.MouseEvent) => e.preventDefault();
   const sizes = SIZES.includes(look.size) ? SIZES : [...SIZES, look.size].sort((a, b) => a - b);
   return (
     <div className="tb" onMouseDown={(e) => (e.target as HTMLElement).closest("select,input") || e.preventDefault()}>
@@ -125,29 +122,22 @@ interface Drag {
   mode: "move" | Corner;
   x: number;
   y: number;
-  /** offset in points (y up) */
+
   dx: number;
   dy: number;
   moved: boolean;
 }
 
-/**
- * Lets the shown page be edited in place: paragraphs of text, pictures and items added with this
- * editor are outlined; click to pick one, drag to move it, drag a corner to resize, double-click
- * text to retype it. New text is typed into a field on the page with a format bar above the page;
- * ✓ confirms it. Every change is one step of the editing session (undoable).
- */
 export function PageItemsLayer({ ed, session, revision, page, scale, placing, onPlaced, barHost, all }: Props) {
   const [data, setData] = useState<PageItems | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [typing, setTyping] = useState<Typing | null>(null);
-  /** after a change, pick the item that now sits where the changed one was (`last`: the newest of its kind) */
+
   const follow = useRef<{ kind: ItemKind; rect: Rect; last?: boolean } | null>(null);
-  /** the rubber band of a box being drawn, in CSS pixels of the layer */
+
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
-  // the items of this page, again after every change
   useEffect(() => {
     let live = true;
     pdfEdit
@@ -177,7 +167,6 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
     };
   }, [session, revision, page, all]);
 
-  // another page: nothing is picked
   useEffect(() => {
     setSel(null);
     setTyping(null);
@@ -187,7 +176,6 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
   const item = data?.items.find((i) => idOf(i) === sel) ?? null;
   const H = data?.height ?? 0;
 
-  /** where an item ends up when `d` is applied: moved, or resized from a corner (pictures keep their proportions, text only changes width) */
   const placed = (i: PageItem, d: Drag): Rect => {
     const [x0, y0, x1, y1] = i.rect;
     if (d.mode === "move") return [x0 + d.dx, y0 + d.dy, x1 + d.dx, y1 + d.dy];
@@ -244,7 +232,7 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
     const look = lookOf(i);
     setTyping({ item: i, rect: i.rect, text: i.text, look, from: look });
   }
-  /** a new, empty text field whose top-left is at `rect`'s (a click is an empty box) */
+
   function newText(rect: Rect) {
     const size = DEFAULT_LOOK.size;
     const w = rect[2] - rect[0] > 20 ? rect[2] - rect[0] : NEW_WIDTH;
@@ -271,7 +259,6 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
     else follow.current = null;
   }
 
-  // Delete removes the picked item (the viewer ignores the key while this layer is on)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!item || typing || (e.target as HTMLElement)?.tagName === "INPUT") return;
@@ -291,7 +278,7 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
     <div className="pi-layer" onPointerDown={() => !typing && setSel(null)}>
       {data.items.map((i) => {
         const on = idOf(i) === sel;
-        const hidden = ty?.item && idOf(ty.item) === idOf(i); // its text is being typed in the field instead
+        const hidden = ty?.item && idOf(ty.item) === idOf(i);
         return (
           <div
             key={idOf(i)}
@@ -339,7 +326,7 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
             setBand(null);
             if (!bd) return;
             const drawn = Math.hypot(bd.x1 - bd.x0, bd.y1 - bd.y0) > 6;
-            // points as shown, from the bottom-left; a click is an empty box
+
             const px = (v: number) => v / scale;
             const py = (v: number) => H - v / scale;
             const rect: Rect = drawn
@@ -359,7 +346,7 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
       {item && sr && !typing && !drag && !placing && (
         <div
           className="pi-bar"
-          // above the item (below it at the top edge), and kept inside the page at the right edge
+
           style={{
             ...(css(sr).left + 190 > data.width * scale ? { right: Math.max(0, data.width * scale - css(sr).left - css(sr).width) } : { left: css(sr).left }),
             top: css(sr).top < 40 ? css(sr).top + css(sr).height + 6 : css(sr).top - 38,
@@ -392,8 +379,8 @@ export function PageItemsLayer({ ed, session, revision, page, scale, placing, on
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => setTyping({ ...ty, text: e.target.value })}
             onKeyDown={(e) => {
-              e.stopPropagation(); // the viewer's keys (paging, zoom, Esc) must not act while typing
-              // Enter/Esc while an IME is composing (Chinese candidates) belong to the IME
+              e.stopPropagation();
+
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Escape") setTyping(null);
               else if (e.key === "Enter" && !e.shiftKey && (e.ctrlKey || e.metaKey || !ty.text.includes("\n"))) {

@@ -1,8 +1,3 @@
-//! Uniform error type for HTTP handlers.
-//!
-//! Tauri commands return plain error strings (`CmdResult<T> = Result<T, String>`); the browser
-//! edition keeps the same contract over HTTP: a non-2xx response whose body is the error message.
-
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
@@ -25,7 +20,6 @@ impl ApiError {
         Self::new(StatusCode::NOT_FOUND, message)
     }
 
-    /// Endpoint reserved for a feature that has not been ported from the Tauri shell yet.
     pub fn todo(feature: &str) -> Self {
         Self::new(StatusCode::NOT_IMPLEMENTED, format!("{feature}: not implemented yet (TODO: port from xms app/src-tauri)"))
     }
@@ -63,7 +57,6 @@ impl IntoResponse for ApiError {
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
-/// Run blocking domain/service work on Tokio's blocking pool and map errors to HTTP errors.
 pub async fn run_blocking<T, F>(f: F) -> ApiResult<T>
 where
     T: Send + 'static,

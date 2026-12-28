@@ -1,6 +1,3 @@
-//! Incremental scanning and source purging, decoupled from HTTP handlers and storage details.
-//! Emits scan lifecycle events on the shared `EventBus` (forwarded to browsers over SSE).
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -10,7 +7,6 @@ use xms_core::{Library, ScanReport};
 use crate::events::EventBus;
 use crate::jobs::watch::{self, Watch};
 
-/// Clears the "scanning" flag even if the scan thread panics.
 struct ScanGuard(Arc<Scanner>);
 impl Drop for ScanGuard {
     fn drop(&mut self) {
@@ -31,7 +27,7 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    /// Create the scanner and start its watcher/debounce thread.
+
     pub fn start(library_db: PathBuf, events: EventBus, watch_fs: bool) -> Arc<Self> {
         let (watch, rx) = watch::channel();
         let scanner = Arc::new(Self {
@@ -54,7 +50,6 @@ impl Scanner {
         watch::rewatch(self);
     }
 
-    /// Start a scan on a background thread; queue another one if a scan is already running.
     pub fn trigger_scan(self: &Arc<Self>) {
         if !self.begin_scan() {
             self.dirty.store(true, Ordering::SeqCst);
@@ -90,7 +85,7 @@ impl Scanner {
         let run = || -> anyhow::Result<ScanReport> {
             let mut lib = Library::open(&db)?;
             lib.set_cancel_flag(self.cancel.clone());
-            // phase 1: list files (documents become searchable by name), phase 2: extract in parallel
+
             let mut report = lib
                 .list_all_with(&mut |r| self.events.emit("scan-progress", r))
                 .map_err(|e| e.context("while listing files"))?;
@@ -102,7 +97,7 @@ impl Scanner {
                     }
                 })
                 .map_err(|e| e.context("while indexing the pending documents"))?;
-            // documents indexed before chunks were kept get them now, a few hundred at a time
+
             let mut after = 0i64;
             while !self.cancel.load(Ordering::Relaxed) {
                 let (n, last) = lib
@@ -128,7 +123,6 @@ impl Scanner {
         }
     }
 
-    /// Delete the rows of removed folders on a background thread (one at a time).
     pub fn start_purge(self: &Arc<Self>) {
         if self.purging.swap(true, Ordering::SeqCst) {
             return;

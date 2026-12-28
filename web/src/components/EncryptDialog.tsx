@@ -4,12 +4,11 @@ import { t } from "../i18n";
 interface Props {
   busy: boolean;
   error: string | null;
-  /** resolves true when the protection was applied (the dialog then closes) */
+
   onApply: (openPassword: string, ownerPassword: string, allowPrint: boolean, allowCopy: boolean, allowEdit: boolean) => Promise<boolean>;
   onCancel: () => void;
 }
 
-/** Password-protect the document: a password to open it, and optionally one that unlocks printing/copying/editing limits. */
 export function EncryptDialog({ busy, error, onApply, onCancel }: Props) {
   const [open, setOpen] = useState("");
   const [again, setAgain] = useState("");

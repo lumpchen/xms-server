@@ -3,16 +3,16 @@ import { t } from "../i18n";
 import { ADD_KIND_LABEL, type AddKind } from "./AddContentDialog";
 
 interface Props {
-  /** nothing can be done yet (session opening) or while an operation runs */
+
   disabled: boolean;
-  /** page operations have pages to act on */
+
   hasTarget: boolean;
-  /** the page grid is shown, so pages can also be moved */
+
   organizing: boolean;
-  /** text and pictures on the page can be picked and changed */
+
   editing: boolean;
   onToggleEdit: () => void;
-  /** what page operations act on, in words ("当前页" or "所选 3 页") */
+
   scope: string;
   onRotate: (degrees: number) => void;
   onRemove: () => void;
@@ -22,9 +22,9 @@ interface Props {
   onToggleOrganize: () => void;
   onMove: (where: "first" | "earlier" | "later" | "last") => void;
   onAdd: (kind: AddKind) => void;
-  /** the invisible watermark that identifies the recipient of this copy */
+
   onForensic: () => void;
-  /** password-protect the document */
+
   onProtect: () => void;
 }
 
@@ -50,7 +50,6 @@ function Tool({ icon, label, hint, disabled, active, onClick, children }: {
 
 const ADD_ICON: Record<AddKind, string> = { text: "T", image: "▣", headerFooter: "H", watermark: "◈", background: "◐", bates: "#" };
 
-/** PDF editing tools, grouped like the page editors users know: Modify page, Add content. */
 export function PdfTools(p: Props) {
   const page = p.disabled || !p.hasTarget;
   return (

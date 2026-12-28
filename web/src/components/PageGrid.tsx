@@ -2,20 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { pdfEdit, pngToUrl } from "../api";
 import { t } from "../i18n";
 
-/** Thumbnail scale in pixels per PDF point. */
 const THUMB_SCALE = 0.35;
 
 export const range = (a: number, n: number) => Array.from({ length: n }, (_, i) => a + i);
 
-/** One page card image; renders lazily when scrolled into view, and keeps the old image while a new one loads. */
 type Render = (session: number, page: number, scale: number) => Promise<ArrayBuffer>;
 
-/** What the grid shows: a PDF editing session, or the slides of a deck being edited. */
 export interface GridState {
   session: number;
   revision: number;
   pages: number;
-  /** pages drawn dimmed and marked as hidden (hidden slides) */
+
   hidden?: number[];
 }
 
@@ -50,7 +47,6 @@ function PageThumb({ session, revision, page, render }: { session: number; revis
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, key, session, page]);
 
-  // free the object URL once replaced or unmounted
   useEffect(() => {
     const url = shown?.url;
     return () => {
@@ -73,21 +69,20 @@ function PageThumb({ session, revision, page, render }: { session: number; revis
 
 interface Props {
   st: GridState;
-  /** draws one page as PNG (default: PDF editing session) */
+
   render?: Render;
   sel: number[];
   setSel: (s: number[]) => void;
   busy: boolean;
-  /** move `pages` so they start at position `to` of the resulting document */
+
   onMove: (pages: number[], to: number) => void;
-  /** double-click: show this page */
+
   onOpen: (page: number) => void;
 }
 
-/** Page thumbnails to select (click, Shift, Ctrl) and reorder (drag). */
 export function PageGrid({ st, sel, setSel, busy, onMove, onOpen, render = pdfEdit.render }: Props) {
   const [anchor, setAnchor] = useState<number | null>(null);
-  const [drop, setDrop] = useState<number | null>(null); // insertion position while dragging
+  const [drop, setDrop] = useState<number | null>(null);
 
   function click(i: number, e: React.MouseEvent) {
     if (e.shiftKey && anchor != null) {
@@ -103,7 +98,6 @@ export function PageGrid({ st, sel, setSel, busy, onMove, onOpen, render = pdfEd
     }
   }
 
-  // drag to reorder: the dragged card (or the whole selection when it is part of it) moves to the drop gap
   function dragStart(i: number, e: React.DragEvent) {
     if (!sel.includes(i)) {
       setSel([i]);
@@ -122,9 +116,9 @@ export function PageGrid({ st, sel, setSel, busy, onMove, onOpen, render = pdfEd
     const at = drop;
     setDrop(null);
     if (at == null || !sel.length) return;
-    // position in the document once the moved pages are taken out
+
     const to = at - sel.filter((p) => p < at).length;
-    if (sel.every((p, k) => p === to + k)) return; // dropped where it already is
+    if (sel.every((p, k) => p === to + k)) return;
     onMove(sel, to);
   }
 

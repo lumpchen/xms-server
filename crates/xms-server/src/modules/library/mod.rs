@@ -1,6 +1,3 @@
-//! Library module: read/search/preview/tag views over documents indexed by xms-core.
-//! Documents are always addressed by opaque id; responses never include server paths.
-
 pub mod documents;
 pub mod dto;
 pub mod preview;

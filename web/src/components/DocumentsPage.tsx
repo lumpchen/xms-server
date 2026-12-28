@@ -24,7 +24,7 @@ type SortKey = "modified" | "name" | "size" | "type" | "added";
 type DateFilter = "all" | "today" | "7d" | "30d";
 
 const PAGE_SIZE = 10;
-/** Formats xms-core collects by default (kept in sync with xms-core DEFAULT_EXTENSIONS). */
+
 const SUPPORTED_FOLDER_EXTS = new Set([
   "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp",
   "txt", "md", "csv", "log", "json", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp",

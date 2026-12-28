@@ -2,11 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { pdfEdit, type AddSpec, type EditState, type ItemKind, type TextFormat } from "../api";
 import { t } from "../i18n";
 
-/**
- * A PDF page-editing session for the open document (see `pdfEdit`): the working copy lives in the
- * backend, every operation returns the new state, and the original file is never changed.
- * Does nothing while `enabled` is false.
- */
 export function usePdfEditor(docId: number, enabled: boolean) {
   const [st, setSt] = useState<EditState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,7 +11,6 @@ export function usePdfEditor(docId: number, enabled: boolean) {
   const session = useRef<number | null>(null);
   const working = useRef(false);
 
-  // open the session; end it when the viewer closes or shows another document
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -43,10 +37,8 @@ export function usePdfEditor(docId: number, enabled: boolean) {
     };
   }, [docId, enabled]);
 
-  /** the revision the editor is at, as of the last operation that finished */
   const revRef = useRef(0);
 
-  /** Run one backend operation; resolves to the new state, or null when it failed or was cancelled. */
   const run = useCallback(async (op: (session: number) => Promise<EditState | null>): Promise<EditState | null> => {
     const id = session.current;
     if (id == null || working.current) return null;
@@ -70,7 +62,6 @@ export function usePdfEditor(docId: number, enabled: boolean) {
     }
   }, []);
 
-  /** Run an operation that writes a file; resolves to the saved path, or null. */
   const writeFile = useCallback(async (op: (session: number) => Promise<string | null>, message: (path: string) => string) => {
     const id = session.current;
     if (id == null || working.current) return null;
@@ -95,12 +86,12 @@ export function usePdfEditor(docId: number, enabled: boolean) {
     st,
     busy,
     error,
-    /** the editor revision as of the last operation that finished (the state in `st` may lag a render behind) */
+
     revision: () => revRef.current,
     note,
     setError,
     setNote,
-    /** unsaved changes since the session opened or the last save */
+
     dirty: st != null && st.revision !== savedRev,
     rotate: (pages: number[], degrees: number) => run((s) => pdfEdit.rotate(s, pages, degrees)),
     remove: (pages: number[]) => run((s) => pdfEdit.delete(s, pages)),
@@ -109,7 +100,7 @@ export function usePdfEditor(docId: number, enabled: boolean) {
     insertPdf: (at: number) => run((s) => pdfEdit.insertPdf(s, at)),
     protect: async (openPassword: string, ownerPassword: string, allowPrint: boolean, allowCopy: boolean, allowEdit: boolean) =>
       (await run((s) => pdfEdit.protect(s, openPassword, ownerPassword, allowPrint, allowCopy, allowEdit))) != null,
-    /** resolves the delivery ID the copy now carries, or null */
+
     forensic: async (recipient: string, note: string, strength: number) => {
       let id: number | null = null;
       await run(async (s) => {
@@ -119,7 +110,7 @@ export function usePdfEditor(docId: number, enabled: boolean) {
       });
       return id as number | null;
     },
-    /** files for several recipients; does not change the document being edited */
+
     forensicBatch: async (recipients: string[], note: string, strength: number) => {
       const id = session.current;
       if (id == null || working.current) return null;

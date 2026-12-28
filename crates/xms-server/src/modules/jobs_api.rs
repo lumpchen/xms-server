@@ -1,6 +1,3 @@
-//! Background job control endpoints (scan trigger/status). Content is indexed automatically
-//! after uploads and collection changes; these endpoints allow admin/UI "rescan" actions.
-
 use std::sync::Arc;
 
 use axum::extract::State;

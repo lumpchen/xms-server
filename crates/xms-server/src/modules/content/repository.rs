@@ -1,5 +1,3 @@
-//! Collection metadata repository (CMS database, separate from xms-core's `library.db`).
-
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -1,10 +1,3 @@
-//! Document editing sessions (PDF pages/text/images, Word text, PowerPoint slides & slide shows).
-//!
-//! Editing works on a server-side working copy kept in memory; every change returns the new
-//! session state (never a server path). Saving writes the working copy over the document's current
-//! file and archives the previous file as a new version, re-queuing the document for indexing.
-//! Clients only exchange opaque ids: document ids, session ids and temporary upload ids.
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,7 +24,6 @@ pub mod pptx;
 #[cfg(feature = "pptx-preview")]
 pub mod show;
 
-/// One file staged by the browser for an editing operation (insert image/PDF, replace picture).
 #[derive(Debug)]
 pub struct EditUpload {
     pub id: String,
@@ -70,7 +62,7 @@ pub struct EditingService {
 impl EditingService {
     pub fn new(config: Arc<Config>, content: Arc<ContentService>) -> Arc<Self> {
         let upload_dir = config.tmp_dir().join("edit-uploads");
-        // drop files staged by a previous run (they are only valid for the session that uploaded them)
+
         let _ = std::fs::remove_dir_all(&upload_dir);
         let _ = std::fs::create_dir_all(&upload_dir);
         Arc::new(Self {
@@ -109,7 +101,6 @@ impl EditingService {
         Ok(view)
     }
 
-    /// Take a staged upload out of the map; the caller uses the file and removes it afterwards.
     pub fn resolve_upload(&self, id: &str) -> ApiResult<EditUpload> {
         self.uploads
             .lock()
@@ -131,7 +122,6 @@ pub fn remove_upload_file(up: &EditUpload) {
     let _ = std::fs::remove_file(&up.path);
 }
 
-/// Map an editing error to a 400 with a readable message, without leaking server storage paths.
 pub fn edit_error(ctx: &AppContext, e: anyhow::Error) -> ApiError {
     let mut msg = format!("{e:#}");
     let raw = ctx.config.data_dir.to_string_lossy().into_owned();
@@ -151,7 +141,6 @@ pub fn edit_error(ctx: &AppContext, e: anyhow::Error) -> ApiError {
     ApiError::bad_request(msg)
 }
 
-/// Resolve the managed file of a document (name, extension, path); never returned to clients.
 pub async fn document_target(ctx: &Arc<AppContext>, id: i64) -> ApiResult<(String, String, PathBuf)> {
     let content = ctx.content.clone();
     run_blocking(move || content.document_target(id))
@@ -184,7 +173,6 @@ pub fn router(max_upload: usize) -> Router<Arc<AppContext>> {
     r
 }
 
-/// `POST /api/edit-uploads` (multipart field `file`) — stage a picture/PDF uploaded by the browser.
 async fn upload_edit_file(State(ctx): State<Arc<AppContext>>, mut multipart: Multipart) -> ApiResult<Json<EditUploadView>> {
     let mut filename: Option<String> = None;
     let mut bytes: Option<Vec<u8>> = None;

@@ -1,5 +1,3 @@
-//! Hierarchical tags (`/` creates hierarchy; names are case-insensitive).
-
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};

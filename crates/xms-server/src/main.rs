@@ -1,5 +1,3 @@
-//! `xms-server` binary: load configuration, initialize domain services, start HTTP.
-
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -28,7 +26,6 @@ async fn main() -> anyhow::Result<()> {
     let Some(cfg) = Config::from_args()? else { return Ok(()) };
     init_tracing();
 
-    // Server-owned storage directories
     std::fs::create_dir_all(&cfg.data_dir).with_context(|| format!("create data dir {}", cfg.data_dir.display()))?;
     if let Some(parent) = cfg.library_db.parent() {
         std::fs::create_dir_all(parent).ok();
@@ -37,14 +34,12 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(cfg.tmp_dir()).ok();
     std::fs::create_dir_all(&cfg.fonts_dir).with_context(|| format!("create fonts dir {}", cfg.fonts_dir.display()))?;
 
-    // xms-core library schema
     Library::open(&cfg.library_db).with_context(|| format!("open library {}", cfg.library_db.display()))?;
 
     let cfg = Arc::new(cfg);
     let events = EventBus::new();
     let scanner = Scanner::start(cfg.library_db.clone(), events.clone(), cfg.watch_fs);
 
-    // Load server-managed fonts before serving so previews/rendering/editing can use them.
     let fonts_dir = cfg.fonts_dir.clone();
     tokio::task::spawn_blocking(move || {
         let dir = fonts_dir.to_string_lossy().into_owned();
@@ -53,12 +48,10 @@ async fn main() -> anyhow::Result<()> {
     .await
     .ok();
 
-    // finish a removal interrupted by a previous shutdown
     if Library::open(&cfg.library_db).and_then(|l| l.has_removed_sources()).unwrap_or(false) {
         scanner.start_purge();
     }
 
-    // CMS content module: isolated metadata DB + managed blob storage
     let repo = Arc::new(SqliteCollectionRepository::new(cfg.cms_db.clone()));
     let versions = Arc::new(SqliteVersionRepository::new(cfg.cms_db.clone()));
     let storage = Arc::new(LocalContentStorage::new(cfg.content_dir.clone()));

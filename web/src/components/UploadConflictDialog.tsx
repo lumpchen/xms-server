@@ -5,7 +5,7 @@ import { Icon, type IconName } from "./icons";
 
 interface Props {
   conflicts: ConflictItem[];
-  /** null = cancel the upload */
+
   onChoose: (policy: ConflictPolicy | null) => void;
 }
 

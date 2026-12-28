@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Collection metadata row (internal; `source_id` is the internal xms-core source id and is never exposed).
 #[derive(Debug, Clone)]
 pub struct Collection {
     pub id: i64,
@@ -11,7 +10,6 @@ pub struct Collection {
     pub updated_at: i64,
 }
 
-/// Public representation of a collection. Contains no server paths.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionView {
@@ -36,12 +34,11 @@ pub struct UpdateCollectionBody {
     pub description: Option<String>,
 }
 
-/// One file received by an upload request (bytes + client-provided filename).
 #[derive(Debug)]
 pub struct UploadInput {
     pub filename: String,
     pub bytes: Vec<u8>,
-    /// Optional relative subdirectory inside the collection (from folder uploads).
+
     pub relative_dir: Option<String>,
 }
 
@@ -71,11 +68,11 @@ pub struct DeleteResult {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConflictPolicy {
-    /// Keep existing files and store the new upload under a free name (`name-1.ext`).
+
     Rename,
-    /// Replace the existing file in place; document id and tags are kept, old content is lost.
+
     Overwrite,
-    /// Keep previous content as a version and store the new file as the current version.
+
     Version,
 }
 
