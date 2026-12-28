@@ -11,7 +11,9 @@ use xms_server::events::EventBus;
 use xms_server::jobs::Scanner;
 use xms_server::modules::content::repository::SqliteCollectionRepository;
 use xms_server::modules::content::storage::LocalContentStorage;
+use xms_server::modules::content::version_repository::SqliteVersionRepository;
 use xms_server::modules::content::ContentService;
+use xms_server::modules::editing::EditingService;
 
 fn init_tracing() {
     let filter = std::env::var("RUST_LOG").unwrap_or_else(|_| "info,tower_http=warn".into());
@@ -33,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     }
     std::fs::create_dir_all(&cfg.content_dir).with_context(|| format!("create content dir {}", cfg.content_dir.display()))?;
     std::fs::create_dir_all(cfg.tmp_dir()).ok();
+    std::fs::create_dir_all(&cfg.fonts_dir).with_context(|| format!("create fonts dir {}", cfg.fonts_dir.display()))?;
 
     // xms-core library schema
     Library::open(&cfg.library_db).with_context(|| format!("open library {}", cfg.library_db.display()))?;
@@ -41,11 +44,14 @@ async fn main() -> anyhow::Result<()> {
     let events = EventBus::new();
     let scanner = Scanner::start(cfg.library_db.clone(), events.clone(), cfg.watch_fs);
 
-    // fonts from server-side settings, loaded off the start-up path
-    let font_db = cfg.library_db.clone();
-    std::thread::spawn(move || {
-        let _ = Library::open(&font_db).and_then(|l| l.apply_saved_fonts());
-    });
+    // Load server-managed fonts before serving so previews/rendering/editing can use them.
+    let fonts_dir = cfg.fonts_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        let dir = fonts_dir.to_string_lossy().into_owned();
+        xms_core::fonts::apply(&[dir]);
+    })
+    .await
+    .ok();
 
     // finish a removal interrupted by a previous shutdown
     if Library::open(&cfg.library_db).and_then(|l| l.has_removed_sources()).unwrap_or(false) {
@@ -54,10 +60,12 @@ async fn main() -> anyhow::Result<()> {
 
     // CMS content module: isolated metadata DB + managed blob storage
     let repo = Arc::new(SqliteCollectionRepository::new(cfg.cms_db.clone()));
+    let versions = Arc::new(SqliteVersionRepository::new(cfg.cms_db.clone()));
     let storage = Arc::new(LocalContentStorage::new(cfg.content_dir.clone()));
-    let content = ContentService::new(cfg.clone(), repo, storage, scanner.clone())?;
+    let content = ContentService::new(cfg.clone(), repo, versions, storage, scanner.clone())?;
+    let editing = EditingService::new(cfg.clone(), content.clone());
 
-    let ctx = Arc::new(AppContext { config: cfg.clone(), events, scanner, content });
+    let ctx = Arc::new(AppContext { config: cfg.clone(), events, scanner, content, editing });
     let app = build_router(ctx, &cfg.web_dir);
     let listener = tokio::net::TcpListener::bind(cfg.bind).await.with_context(|| format!("bind {}", cfg.bind))?;
     tracing::info!("xms-server listening on http://{} (data dir: {})", cfg.bind, cfg.data_dir.display());

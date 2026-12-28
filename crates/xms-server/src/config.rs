@@ -19,6 +19,8 @@ pub struct Config {
     pub cms_db: PathBuf,
     /// Managed content storage root (`<data_dir>/content`).
     pub content_dir: PathBuf,
+    /// Managed font directory (`<data_dir>/fonts`) loaded by the document renderers.
+    pub fonts_dir: PathBuf,
     /// Built frontend directory served for non-API routes.
     pub web_dir: PathBuf,
     pub watch_fs: bool,
@@ -89,12 +91,14 @@ impl Config {
         let library_db = db.unwrap_or_else(|| data_dir.join("library.db"));
         let cms_db = data_dir.join("cms.db");
         let content_dir = data_dir.join("content");
+        let fonts_dir = data_dir.join("fonts");
         Ok(Some(Self {
             bind,
             data_dir,
             library_db,
             cms_db,
             content_dir,
+            fonts_dir,
             web_dir,
             watch_fs,
             max_upload_bytes: env_max_upload_bytes(),

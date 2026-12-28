@@ -12,15 +12,7 @@ use crate::context::{with_library, AppContext};
 use crate::error::ApiResult;
 
 pub fn router() -> Router<Arc<AppContext>> {
-    Router::new()
-        .route("/settings/index-limits", get(get_index_limits).put(set_index_limits))
-        .route("/fonts", get(list_fonts))
-}
-
-/// `GET /api/fonts` — font family names available to the document renderers (no paths).
-async fn list_fonts() -> Json<Vec<String>> {
-    let fams = tokio::task::spawn_blocking(xms_core::fonts::available_families).await.unwrap_or_default();
-    Json(fams)
+    Router::new().route("/settings/index-limits", get(get_index_limits).put(set_index_limits))
 }
 
 async fn get_index_limits(State(ctx): State<Arc<AppContext>>) -> ApiResult<Json<IndexLimits>> {

@@ -1,7 +1,9 @@
 // HTTP client for xms-server. All operations are addressed by opaque ids; the browser never
 // lists or chooses server filesystem paths.
 import { onEvent, type UnlistenFn } from "./events";
-import type { Collection, DeleteResult, Doc, IndexLimits, LibraryStats, ScanReport, SearchHit, Tag, UploadResult } from "./types";
+import type { Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, FontFileInfo, IndexLimits, LibraryStats, ScanReport, SearchHit, Tag, UploadEntry, UploadResult } from "./types";
+
+export type { UnlistenFn };
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -47,19 +49,86 @@ function saveBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+async function uploadEntries(collectionId: number, entries: UploadEntry[], conflict: ConflictPolicy = "rename"): Promise<UploadResult> {
+  const fd = new FormData();
+  fd.append("conflict", conflict);
+  for (const e of entries) {
+    fd.append("path", e.path || "");
+    fd.append("file", e.file, e.file.name);
+  }
+  const res = await fetch(`/api/collections/${collectionId}/upload`, { method: "POST", body: fd });
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+  return (await res.json()) as UploadResult;
+}
+
+/** Opens the browser's file picker and resolves with the chosen file, or null when cancelled. */
+export function pickLocalFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.style.position = "fixed";
+    input.style.left = "-9999px";
+    document.body.appendChild(input);
+    let settled = false;
+    const done = (file: File | null) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(file);
+    };
+    input.addEventListener("change", () => {
+      const f = input.files?.[0] ?? null;
+      done(f);
+    });
+    input.addEventListener("cancel", () => done(null));
+    // Fallback for browsers that do not fire `cancel`: the window regains focus with no file.
+    const onFocus = () => {
+      window.setTimeout(() => {
+        if (!settled && (!input.files || input.files.length === 0)) done(null);
+      }, 400);
+    };
+    window.addEventListener("focus", onFocus, { once: true });
+    input.click();
+  });
+}
+
+export interface EditUpload {
+  id: string;
+  name: string;
+  size: number;
+}
+
+/** Uploads a local file for an editing operation; the server returns an opaque upload id. */
+export async function uploadEditFile(file: File): Promise<EditUpload> {
+  const fd = new FormData();
+  fd.append("file", file, file.name);
+  const res = await fetch("/api/edit-uploads", { method: "POST", body: fd });
+  if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+  return (await res.json()) as EditUpload;
+}
+
+const IMAGE_ACCEPT = "image/png,image/jpeg,image/gif,image/bmp,image/webp,image/tiff,.png,.jpg,.jpeg,.gif,.bmp,.webp,.tif,.tiff";
+
+async function pickAndUpload(accept: string): Promise<string | null> {
+  const file = await pickLocalFile(accept);
+  if (!file) return null;
+  const up = await uploadEditFile(file);
+  return up.id;
+}
+
 export const api = {
   // ---- collections (workspaces) ----
   listCollections: () => get<Collection[]>("/api/collections"),
   createCollection: (name: string, description = "") => post<Collection>("/api/collections", { name, description }),
   updateCollection: (id: number, body: { name?: string; description?: string }) => patch<Collection>(`/api/collections/${id}`, body),
   deleteCollection: (id: number) => del<void>(`/api/collections/${id}`),
-  uploadFiles: async (collectionId: number, files: File[]): Promise<UploadResult> => {
-    const fd = new FormData();
-    for (const f of files) fd.append("file", f, f.name);
-    const res = await fetch(`/api/collections/${collectionId}/upload`, { method: "POST", body: fd });
-    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
-    return (await res.json()) as UploadResult;
-  },
+  uploadFiles: (collectionId: number, files: File[], conflict: ConflictPolicy = "rename") =>
+    uploadEntries(collectionId, files.map((f) => ({ file: f, path: "" })), conflict),
+  uploadEntries: (collectionId: number, entries: UploadEntry[], conflict: ConflictPolicy = "rename") =>
+    uploadEntries(collectionId, entries, conflict),
+  checkUploadConflicts: (collectionId: number, files: { name: string; path: string }[]) =>
+    post<ConflictCheckResult>(`/api/collections/${collectionId}/upload/check`, { files }),
 
   // ---- search & documents ----
   stats: () => get<LibraryStats>("/api/stats"),
@@ -75,8 +144,14 @@ export const api = {
     window.open(`/api/documents/${id}/file`, "_blank");
     return Promise.resolve();
   },
+  unlockPdf: (id: number, password: string) => post<void>(`/api/documents/${id}/unlock`, { password }),
   deleteDocument: (id: number) => del<void>(`/api/documents/${id}`),
   deleteDocuments: (ids: number[]) => post<DeleteResult>("/api/documents/delete", { ids }),
+  listVersions: (id: number) => get<DocumentVersion[]>(`/api/documents/${id}/versions`),
+  openDocumentVersion: (id: number, version: number) => {
+    window.open(`/api/documents/${id}/versions/${version}/download`, "_blank");
+    return Promise.resolve();
+  },
   /** converts an Office document on the server and downloads the resulting PDF */
   exportPdf: async (id: number): Promise<string> => {
     const res = await fetch(`/api/documents/${id}/export-pdf`, { method: "POST" });
@@ -97,6 +172,266 @@ export const api = {
   // ---- settings ----
   getIndexLimits: () => get<IndexLimits>("/api/settings/index-limits"),
   setIndexLimits: (limits: IndexLimits) => put<IndexLimits>("/api/settings/index-limits", limits),
+
+  // ---- fonts ----
+  fontFamilies: () => get<string[]>("/api/fonts"),
+  listFonts: () => get<string[]>("/api/fonts"),
+  listFontFiles: () => get<FontFileInfo[]>("/api/fonts/files"),
+  uploadFonts: async (files: File[]): Promise<{ saved: { name: string; size: number }[] }> => {
+    const fd = new FormData();
+    for (const f of files) fd.append("file", f, f.name);
+    const res = await fetch("/api/fonts/upload", { method: "POST", body: fd });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+    return (await res.json()) as { saved: { name: string; size: number }[] };
+  },
+  deleteFontFile: (name: string) => del<void>(`/api/fonts/files${qs({ name })}`),
+};
+
+// ---- editing ----
+
+/** State of a PDF page-editing session after any change. */
+export interface EditState {
+  session: number;
+  pages: number;
+  /** `/Rotate` of each page: 0, 90, 180 or 270 */
+  rotations: number[];
+  canUndo: boolean;
+  canRedo: boolean;
+  /** changes whenever the document does; keys the page thumbnails */
+  revision: number;
+}
+
+export type Anchor =
+  | "topLeft" | "topCenter" | "topRight"
+  | "middleLeft" | "center" | "middleRight"
+  | "bottomLeft" | "bottomCenter" | "bottomRight";
+export type Rgb = [number, number, number];
+export type FontFamily = "helvetica" | "times" | "courier";
+
+export type AddSpec =
+  | { kind: "headerFooter"; texts: string[]; fontSize: number; color: Rgb; family: FontFamily; startNumber: number; replace: boolean }
+  | { kind: "bates"; digits: number; start: number; prefix: string; suffix: string; slot: number; fontSize: number; color: Rgb }
+  | { kind: "watermark"; text: string; fontSize: number; color: Rgb; opacity: number; rotation: number; behind: boolean }
+  | { kind: "background"; color: Rgb; opacity: number }
+  | { kind: "text"; text: string; size: number; color: Rgb; family: FontFamily; bold: boolean; italic: boolean; anchor: Anchor; margin: number }
+  | { kind: "image"; anchor: Anchor; margin: number; widthPercent: number };
+
+export type ItemKind = "text" | "image" | "addedText" | "addedImage";
+export interface PageItem {
+  kind: ItemKind;
+  index: number;
+  rect: [number, number, number, number];
+  text: string;
+  size: number;
+  color: Rgb;
+  family: FontFamily;
+  bold: boolean;
+  italic: boolean;
+  align: TextAlign;
+}
+export type TextAlign = "left" | "center" | "right" | "justify";
+export interface TextFormat {
+  family?: FontFamily;
+  bold?: boolean;
+  italic?: boolean;
+  align?: TextAlign;
+  size?: number;
+  color?: Rgb;
+}
+export interface PageItems {
+  width: number;
+  height: number;
+  items: PageItem[];
+}
+
+export interface DocxFormat {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  size: number;
+  font: string;
+  color: string;
+  highlight: string | null;
+  align: "left" | "center" | "right" | "justify";
+}
+
+export interface DocxEdit {
+  session: number;
+  pages: number;
+  revision: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  caret: { page: number; x: number; y: number; h: number } | null;
+  rects: { page: number; x: number; y: number; w: number; h: number }[];
+  hasSelection: boolean;
+  selectedText: string;
+  format: DocxFormat;
+  frame?: { page: number; x: number; y: number; w: number; h: number } | null;
+  hidden?: number[];
+  object?: { page: number; kind: "picture" | "table" | "group" | "shape" | "other"; x: number; y: number; w: number; h: number; rot: number; crop: [number, number, number, number] | null; editing: boolean; floating?: boolean; wrap?: string } | null;
+  table?: { rows: number; cols: number; row: number; col: number } | null;
+}
+
+/** Opens the browser's file picker for a picture and uploads it; returns an opaque upload id. */
+export async function pickImagePath(): Promise<string | null> {
+  return pickAndUpload(IMAGE_ACCEPT);
+}
+
+export async function pickPdfPath(): Promise<string | null> {
+  return pickAndUpload("application/pdf,.pdf");
+}
+
+export const docxEdit = {
+  open: (id: number) => post<DocxEdit>("/api/docx-edit/open", { id }),
+  close: (session: number) => del<void>(`/api/docx-edit/${session}`),
+  click: (session: number, page: number, x: number, y: number, extend: boolean) => post<DocxEdit>(`/api/docx-edit/${session}/click`, { page, x, y, extend }),
+  selectWord: (session: number, page: number, x: number, y: number) => post<DocxEdit>(`/api/docx-edit/${session}/select-word`, { page, x, y }),
+  selectAll: (session: number) => post<DocxEdit>(`/api/docx-edit/${session}/select-all`),
+  type: (session: number, text: string) => post<DocxEdit>(`/api/docx-edit/${session}/type`, { text }),
+  key: (session: number, key: string, shift: boolean, ctrl: boolean) => post<DocxEdit>(`/api/docx-edit/${session}/key`, { key, shift, ctrl }),
+  format: (session: number, kind: string, value: string) => post<DocxEdit>(`/api/docx-edit/${session}/format`, { kind, value }),
+  undo: (session: number) => post<DocxEdit>(`/api/docx-edit/${session}/undo`),
+  redo: (session: number) => post<DocxEdit>(`/api/docx-edit/${session}/redo`),
+  table: (session: number, op: string, value?: string) => post<DocxEdit>(`/api/docx-edit/${session}/table`, { op, value }),
+  object: (session: number, op: string, value?: string) => post<DocxEdit>(`/api/docx-edit/${session}/object`, { op, value }),
+  insertPicture: (session: number, uploadId: string) => post<DocxEdit>(`/api/docx-edit/${session}/insert-picture`, { uploadId }),
+  render: (session: number, page: number, scale: number) => get<ArrayBuffer>(`/api/docx-edit/${session}/render${qs({ page, scale })}`),
+  saveVersion: (session: number) => post<DocumentVersion>(`/api/docx-edit/${session}/save`),
+};
+
+export const pptxEdit = {
+  open: (id: number) => post<DocxEdit>("/api/pptx-edit/open", { id }),
+  close: (session: number) => del<void>(`/api/pptx-edit/${session}`),
+  click: (session: number, page: number, x: number, y: number, extend: boolean) => post<DocxEdit>(`/api/pptx-edit/${session}/click`, { page, x, y, extend }),
+  selectWord: (session: number, page: number, x: number, y: number) => post<DocxEdit>(`/api/pptx-edit/${session}/select-word`, { page, x, y }),
+  selectAll: (session: number) => post<DocxEdit>(`/api/pptx-edit/${session}/select-all`),
+  type: (session: number, text: string) => post<DocxEdit>(`/api/pptx-edit/${session}/type`, { text }),
+  key: (session: number, key: string, shift: boolean, ctrl: boolean) => post<DocxEdit>(`/api/pptx-edit/${session}/key`, { key, shift, ctrl }),
+  format: (session: number, kind: string, value: string) => post<DocxEdit>(`/api/pptx-edit/${session}/format`, { kind, value }),
+  undo: (session: number) => post<DocxEdit>(`/api/pptx-edit/${session}/undo`),
+  redo: (session: number) => post<DocxEdit>(`/api/pptx-edit/${session}/redo`),
+  slideInsert: (session: number, at: number) => post<DocxEdit>(`/api/pptx-edit/${session}/slide/insert`, { at }),
+  slideDuplicate: (session: number, pages: number[]) => post<DocxEdit>(`/api/pptx-edit/${session}/slide/duplicate`, { pages }),
+  slideDelete: (session: number, pages: number[]) => post<DocxEdit>(`/api/pptx-edit/${session}/slide/delete`, { pages }),
+  slideMove: (session: number, pages: number[], to: number) => post<DocxEdit>(`/api/pptx-edit/${session}/slide/move`, { pages, to }),
+  slideHide: (session: number, pages: number[]) => post<DocxEdit>(`/api/pptx-edit/${session}/slide/hide`, { pages }),
+  table: (session: number, op: string, value?: string) => post<DocxEdit>(`/api/pptx-edit/${session}/table`, { op, value }),
+  object: (session: number, op: string, value?: string) => post<DocxEdit>(`/api/pptx-edit/${session}/object`, { op, value }),
+  insertPicture: (session: number, uploadId: string) => post<DocxEdit>(`/api/pptx-edit/${session}/insert-picture`, { uploadId }),
+  render: (session: number, page: number, scale: number, prompts?: Record<string, string>) =>
+    post<ArrayBuffer>(`/api/pptx-edit/${session}/render`, { page, scale, prompts }),
+  saveVersion: (session: number) => post<DocumentVersion>(`/api/pptx-edit/${session}/save`),
+};
+
+export const pdfEdit = {
+  open: (id: number) => post<EditState>("/api/pdf-edit/open", { id }),
+  close: (session: number) => del<void>(`/api/pdf-edit/${session}`),
+  rotate: (session: number, pages: number[], degrees: number) => post<EditState>(`/api/pdf-edit/${session}/rotate`, { pages, degrees }),
+  delete: (session: number, pages: number[]) => post<EditState>(`/api/pdf-edit/${session}/delete`, { pages }),
+  /** move `pages` so they start at position `to` of the resulting document */
+  move: (session: number, pages: number[], to: number) => post<EditState>(`/api/pdf-edit/${session}/move`, { pages, to }),
+  insertBlank: (session: number, at: number) => post<EditState>(`/api/pdf-edit/${session}/insert-blank`, { at }),
+  /** asks for a local PDF, uploads it and inserts its pages; null when cancelled */
+  insertPdf: async (session: number, at: number): Promise<EditState | null> => {
+    const uploadId = await pickPdfPath();
+    if (!uploadId) return null;
+    return post<EditState>(`/api/pdf-edit/${session}/insert-pdf`, { at, uploadId });
+  },
+  /** adds content to pages; for an image asks for and uploads a local picture; null when cancelled */
+  addContent: async (session: number, pages: number[], spec: AddSpec): Promise<EditState | null> => {
+    let uploadId: string | undefined;
+    if (spec.kind === "image") {
+      const picked = await pickImagePath();
+      if (!picked) return null;
+      uploadId = picked;
+    }
+    return post<EditState>(`/api/pdf-edit/${session}/add-content`, { pages, spec, uploadId });
+  },
+  pageItems: (session: number, page: number, all: boolean) => get<PageItems>(`/api/pdf-edit/${session}/page-items${qs({ page, all })}`),
+  itemText: (session: number, page: number, kind: ItemKind, index: number, text: string, format: TextFormat) =>
+    post<EditState>(`/api/pdf-edit/${session}/item/text`, { page, kind, index, text, format }),
+  itemDelete: (session: number, page: number, kind: ItemKind, index: number) =>
+    post<EditState>(`/api/pdf-edit/${session}/item/delete`, { page, kind, index }),
+  itemPlace: (session: number, page: number, kind: ItemKind, index: number, rect: [number, number, number, number]) =>
+    post<EditState>(`/api/pdf-edit/${session}/item/place`, { page, kind, index, rect }),
+  /** asks for a local picture, uploads it and draws it in place of one on the page; null when cancelled */
+  imageReplace: async (session: number, page: number, kind: ItemKind, index: number): Promise<EditState | null> => {
+    const uploadId = await pickImagePath();
+    if (!uploadId) return null;
+    return post<EditState>(`/api/pdf-edit/${session}/item/replace-image`, { page, kind, index, uploadId });
+  },
+  addTextAt: (session: number, page: number, rect: [number, number, number, number], text: string, format: TextFormat) =>
+    post<EditState>(`/api/pdf-edit/${session}/add-text`, { page, rect, text, format }),
+  /** asks for a local picture, uploads it and adds it where the user clicked or dragged; null when cancelled */
+  addImageAt: async (session: number, page: number, rect: [number, number, number, number]): Promise<EditState | null> => {
+    const uploadId = await pickImagePath();
+    if (!uploadId) return null;
+    return post<EditState>(`/api/pdf-edit/${session}/add-image`, { page, rect, uploadId });
+  },
+  forensic: (session: number, recipient: string, note: string, strength: number) =>
+    post<{ state: EditState; delivery: { id: number; recipient: string } }>(`/api/pdf-edit/${session}/forensic`, { recipient, note, strength }),
+  forensicBatch: (session: number, recipients: string[], note: string, strength: number) =>
+    post<{ folder: string | null; batch?: string | null; made: { id: number; recipient: string; name: string }[]; failed: [string, string][] }>(`/api/pdf-edit/${session}/forensic-batch`, { recipients, note, strength }),
+  downloadForensicBatch: async (session: number, batch: string): Promise<string> => {
+    const res = await fetch(`/api/pdf-edit/${session}/forensic-batch/${encodeURIComponent(batch)}/download`);
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+    const blob = await res.blob();
+    const name = "forensic-copies.zip";
+    saveBlob(blob, name);
+    return name;
+  },
+  protect: (session: number, openPassword: string, ownerPassword: string, allowPrint: boolean, allowCopy: boolean, allowEdit: boolean) =>
+    post<EditState>(`/api/pdf-edit/${session}/protect`, { openPassword: openPassword || null, ownerPassword: ownerPassword || null, allowPrint, allowCopy, allowEdit }),
+  undo: (session: number) => post<EditState>(`/api/pdf-edit/${session}/undo`),
+  redo: (session: number) => post<EditState>(`/api/pdf-edit/${session}/redo`),
+  render: (session: number, page: number, scale: number) => get<ArrayBuffer>(`/api/pdf-edit/${session}/render${qs({ page, scale })}`),
+  /** saves the working copy over the current file as a new document version */
+  saveVersion: (session: number) => post<DocumentVersion>(`/api/pdf-edit/${session}/save`),
+  /** downloads the selected pages as a new PDF */
+  extract: async (session: number, pages: number[]): Promise<string> => {
+    const res = await fetch(`/api/pdf-edit/${session}/extract`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pages }),
+    });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+    const blob = await res.blob();
+    const cd = res.headers.get("content-disposition") ?? "";
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    const name = m ? decodeURIComponent(m[1]) : `extract-${pages.length}.pdf`;
+    saveBlob(blob, name);
+    return name;
+  },
+};
+
+export interface ShowInfo {
+  slide: number;
+  slides: number;
+  slideW: number;
+  slideH: number;
+  position: number;
+  total: number;
+  steps: number;
+  step: number;
+  playing: boolean;
+  transition: number;
+  stepDuration: number;
+  ended: boolean;
+  notes: string;
+}
+
+export const showApi = {
+  open: (id: number, edit: number | null, start: number) => post<ShowInfo & { session: number }>("/api/show/open", { id, edit, start }),
+  close: (session: number) => del<void>(`/api/show/${session}`),
+  next: (session: number) => post<ShowInfo>(`/api/show/${session}/next`),
+  prev: (session: number) => post<ShowInfo>(`/api/show/${session}/prev`),
+  stepDone: (session: number) => post<ShowInfo>(`/api/show/${session}/step-done`),
+  goto: (session: number, slide: number) => post<ShowInfo>(`/api/show/${session}/goto`, { slide }),
+  transitionPack: (session: number, scale: number, frames: number) => get<ArrayBuffer>(`/api/show/${session}/transition-pack${qs({ scale, frames })}`),
+  stepPack: (session: number, scale: number, frames: number) => get<ArrayBuffer>(`/api/show/${session}/step-pack${qs({ scale, frames })}`),
+  prefetch: (session: number, scale: number) => post<void>(`/api/show/${session}/prefetch`, { scale }),
+  frame: (session: number, phase: "transition" | "step" | "static", t: number, scale: number) =>
+    get<ArrayBuffer>(`/api/show/${session}/frame${qs({ phase, t, scale })}`),
 };
 
 export function onScan(handlers: {

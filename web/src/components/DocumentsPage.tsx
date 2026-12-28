@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api, confirmAction } from "../api";
 import { t } from "../i18n";
-import type { Collection, SearchHit, Tag } from "../types";
+import type { Collection, ConflictItem, ConflictPolicy, FolderFile, SearchHit, Tag } from "../types";
 import { collectionColor, dotColor, formatDate, timeAgo, totalBytesLabel } from "../cmsFormat";
 import { DocumentIcon } from "./DocumentIcon";
 import { Icon } from "./icons";
+import { UploadFolderDialog } from "./UploadFolderDialog";
+import { UploadConflictDialog } from "./UploadConflictDialog";
 
 interface Props {
   collections: Collection[];
@@ -22,6 +24,11 @@ type SortKey = "modified" | "name" | "size" | "type" | "added";
 type DateFilter = "all" | "today" | "7d" | "30d";
 
 const PAGE_SIZE = 10;
+/** Formats xms-core collects by default (kept in sync with xms-core DEFAULT_EXTENSIONS). */
+const SUPPORTED_FOLDER_EXTS = new Set([
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp",
+  "txt", "md", "csv", "log", "json", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp",
+]);
 const TYPES: { key: string; label: string; ext: string | null }[] = [
   { key: "all", label: "全部", ext: null },
   { key: "pdf", label: "PDF", ext: "pdf" },
@@ -48,8 +55,37 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [uploading, setUploading] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [folderDraft, setFolderDraft] = useState<{ folderName: string; files: FolderFile[] } | null>(null);
+  const [pendingConflict, setPendingConflict] = useState<{ files: File[]; target: number; conflicts: ConflictItem[] } | null>(null);
+  const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const uploadMenuRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
+
+  useEffect(() => {
+    if (!uploadMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!uploadMenuRef.current?.contains(e.target as Node)) setUploadMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setUploadMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [uploadMenuOpen]);
+
+  useEffect(() => {
+    const el = folderRef.current;
+    if (!el) return;
+    el.setAttribute("webkitdirectory", "");
+    el.setAttribute("directory", "");
+    el.setAttribute("multiple", "");
+  }, []);
 
   const ext = TYPES.find((x) => x.key === typeFilter)?.ext ?? null;
 
@@ -108,16 +144,10 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
     setPage(1);
   }
 
-  async function uploadFiles(files: File[]) {
-    if (!files.length || uploading != null) return;
-    const target = selectedCollectionId ?? collections[0]?.id;
-    if (target == null) {
-      onToast("error", t("请先创建一个工作区再上传文件。"));
-      return;
-    }
+  async function doUploadFiles(files: File[], target: number, policy: ConflictPolicy) {
     setUploading(files.length);
     try {
-      const r = await api.uploadFiles(target, files);
+      const r = await api.uploadFiles(target, files, policy);
       onToast("info", t("已上传 {n} 个文件，正在建立索引…", { n: r.saved.length }));
       await onDataChanged();
     } catch (e) {
@@ -125,6 +155,50 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
     } finally {
       setUploading(null);
     }
+  }
+
+  async function uploadFiles(files: File[]) {
+    if (!files.length || uploading != null) return;
+    const target = selectedCollectionId ?? collections[0]?.id;
+    if (target == null) {
+      onToast("error", t("请先创建一个工作区再上传文件。"));
+      return;
+    }
+    try {
+      const check = await api.checkUploadConflicts(target, files.map((f) => ({ name: f.name, path: "" })));
+      if (check.conflicts.length) {
+        setPendingConflict({ files, target, conflicts: check.conflicts });
+        return;
+      }
+    } catch (e) {
+      onToast("error", t("上传失败：{m}", { m: String(e) }));
+      return;
+    }
+    await doUploadFiles(files, target, "rename");
+  }
+
+  function onFolderPicked(list: File[]) {
+    if (!list.length) return;
+    const files: FolderFile[] = [];
+    let folderName = "";
+    for (const f of list) {
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      const parts = rel.split("/").filter(Boolean);
+      if (!folderName && parts.length > 1) folderName = parts[0];
+      if (!parts.length) continue;
+      if (parts.some((p) => p.startsWith(".") || p.startsWith("~$"))) continue;
+      const name = parts[parts.length - 1];
+      const dot = name.lastIndexOf(".");
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "other";
+      if (!SUPPORTED_FOLDER_EXTS.has(ext)) continue;
+      const path = parts.length > 2 ? parts.slice(1, -1).join("/") : "";
+      files.push({ file: f, path, ext });
+    }
+    if (!files.length) {
+      onToast("error", t("所选文件夹中没有支持的文档格式。"));
+      return;
+    }
+    setFolderDraft({ folderName: folderName || t("文件夹"), files });
   }
 
   const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer.types ?? []).includes("Files");
@@ -165,6 +239,7 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
   }
 
   const colName = (id: number | null) => collections.find((c) => c.id === id)?.name ?? t("默认工作区");
+  const uploadTarget = selectedCollectionId ?? collections[0]?.id;
   const allChecked = visibleHits.length > 0 && visibleHits.every((h) => checked.has(h.doc.id));
 
   function pageNumbers(): number[] {
@@ -218,6 +293,16 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
           void uploadFiles(fs);
         }}
       />
+      <input
+        ref={folderRef}
+        type="file"
+        hidden
+        onChange={(e) => {
+          const fs = e.target.files ? Array.from(e.target.files) : [];
+          e.target.value = "";
+          onFolderPicked(fs);
+        }}
+      />
 
       <div className="cms-page-head">
         <div>
@@ -225,11 +310,52 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
           <p className="cms-subtitle">{t("管理和查找你的文档")}</p>
         </div>
         <div className="cms-page-actions">
-          <button type="button" className="cms-btn primary" disabled={uploading != null} onClick={() => fileRef.current?.click()}>
-            <Icon name="upload" size={16} /> {uploading != null ? t("上传中…") : t("上传")}
-          </button>
+          <div className="cms-upload-menu-wrap" ref={uploadMenuRef}>
+            <button
+              type="button"
+              className="cms-btn primary"
+              disabled={uploading != null}
+              onClick={() => setUploadMenuOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={uploadMenuOpen}
+            >
+              <Icon name="upload" size={16} /> {uploading != null ? t("上传中…") : t("上传")} <Icon name="chevronDown" size={14} />
+            </button>
+            {uploadMenuOpen && (
+              <div className="cms-upload-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    fileRef.current?.click();
+                  }}
+                >
+                  <span className="cms-upload-menu-ico"><Icon name="file" size={17} /></span>
+                  <span>
+                    <strong>{t("上传文件")}</strong>
+                    <small>{t("选择一个或多个文件")}</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUploadMenuOpen(false);
+                    folderRef.current?.click();
+                  }}
+                >
+                  <span className="cms-upload-menu-ico"><Icon name="folder" size={17} /></span>
+                  <span>
+                    <strong>{t("上传文件夹")}</strong>
+                    <small>{t("按格式选择并批量上传目录文件")}</small>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
           <button type="button" className="cms-btn" onClick={onNewCollection}>
-            <Icon name="folder" size={16} /> {t("新建工作区")}
+            <Icon name="plus" size={16} /> {t("新建工作区")}
           </button>
           <button type="button" className="cms-iconbtn bordered" title={t("刷新")} aria-label={t("刷新")} onClick={() => onDataChanged()}>
             <Icon name="refresh" size={17} />
@@ -461,6 +587,30 @@ export function DocumentsPage({ collections, tags, version, selectedCollectionId
           )}
         </section>
       </div>
+
+      {pendingConflict && (
+        <UploadConflictDialog
+          conflicts={pendingConflict.conflicts}
+          onChoose={(policy) => {
+            const pc = pendingConflict;
+            setPendingConflict(null);
+            if (pc && policy) void doUploadFiles(pc.files, pc.target, policy);
+          }}
+        />
+      )}
+      {folderDraft && uploadTarget != null && (
+        <UploadFolderDialog
+          collectionId={uploadTarget}
+          collectionName={collections.find((c) => c.id === uploadTarget)?.name ?? t("默认工作区")}
+          folderName={folderDraft.folderName}
+          files={folderDraft.files}
+          onClose={() => setFolderDraft(null)}
+          onComplete={async (n) => {
+            if (n > 0) onToast("info", t("已上传 {n} 个文件，正在建立索引…", { n }));
+            await onDataChanged();
+          }}
+        />
+      )}
     </div>
   );
 }

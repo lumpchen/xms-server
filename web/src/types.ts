@@ -23,6 +23,20 @@ export interface UploadResult {
   collectionId: number;
 }
 
+export interface UploadEntry {
+  file: File;
+  /** Optional relative subdirectory inside the collection (folder uploads). */
+  path: string;
+}
+
+export interface FolderFile {
+  file: File;
+  /** Relative subdirectory inside the collection ('' for files at the folder root). */
+  path: string;
+  /** Lowercase extension without dot, or 'other'. */
+  ext: string;
+}
+
 export interface DeleteResult {
   deleted: number[];
   failed: string[];
@@ -71,4 +85,47 @@ export interface ScanReport {
   unchanged: number;
   removed: number;
   failed: number;
+}
+
+export interface FontFaceInfo {
+  family: string;
+  subfamily: string;
+  fullName: string | null;
+  weight: number | null;
+  italic: boolean;
+}
+
+export interface FontFileInfo {
+  name: string;
+  size: number;
+  modified: number;
+  format: string;
+  faces: FontFaceInfo[];
+}
+
+export type ConflictPolicy = "rename" | "overwrite" | "version";
+
+export interface ConflictItem {
+  name: string;
+  path: string;
+}
+
+export interface ConflictCheckResult {
+  conflicts: ConflictItem[];
+}
+
+export interface DocumentVersion {
+  id: number | null;
+  version: number;
+  name: string;
+  size: number;
+  createdAt: number;
+  current: boolean;
+}
+
+export interface BatchResult {
+  folder: string | null;
+  batch?: string | null;
+  made: { id: number; recipient: string; name: string }[];
+  failed: [string, string][];
 }

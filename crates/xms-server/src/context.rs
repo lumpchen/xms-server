@@ -8,12 +8,14 @@ use crate::error::{ApiError, ApiResult};
 use crate::events::EventBus;
 use crate::jobs::Scanner;
 use crate::modules::content::ContentService;
+use crate::modules::editing::EditingService;
 
 pub struct AppContext {
     pub config: Arc<Config>,
     pub events: EventBus,
     pub scanner: Arc<Scanner>,
     pub content: Arc<ContentService>,
+    pub editing: Arc<EditingService>,
 }
 
 /// Run `f` with a fresh xms-core `Library` connection on a blocking worker thread.

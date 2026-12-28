@@ -23,15 +23,27 @@ interface Props {
   page: PageKey;
   onNavigate: (page: PageKey) => void;
   stats: LibraryStats;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
-export function AppSidebar({ page, onNavigate, stats }: Props) {
+export function AppSidebar({ page, onNavigate, stats, collapsed, onToggleCollapse }: Props) {
   const pct = Math.min(100, Math.max(0.5, (stats.bytes / QUOTA) * 100));
   return (
-    <aside className="cms-sidebar">
+    <aside className={"cms-sidebar" + (collapsed ? " collapsed" : "")}>
       <div className="cms-brand">
-        <img className="cms-logo" src="/icon.png" alt="" width={30} height={30} />
-        <span className="cms-brandname">XMS</span>
+        <img className="cms-logo" src="/icon.png" alt="XMS" width={30} height={30} />
+        {!collapsed && <span className="cms-brandname">XMS</span>}
+        <button
+          type="button"
+          className="cms-collapse-btn"
+          onClick={onToggleCollapse}
+          title={collapsed ? t("展开侧栏") : t("收起侧栏")}
+          aria-label={collapsed ? t("展开侧栏") : t("收起侧栏")}
+          aria-expanded={!collapsed}
+        >
+          <Icon name={collapsed ? "chevronRight" : "chevronLeft"} size={17} />
+        </button>
       </div>
       <nav className="cms-nav" aria-label={t("主导航")}>
         {NAV.map((n) => (
@@ -40,6 +52,7 @@ export function AppSidebar({ page, onNavigate, stats }: Props) {
             type="button"
             className={"cms-nav-item" + (page === n.key ? " on" : "")}
             aria-current={page === n.key ? "page" : undefined}
+            title={t(n.label)}
             onClick={() => onNavigate(n.key)}
           >
             <Icon name={n.icon} size={18} />
@@ -47,14 +60,16 @@ export function AppSidebar({ page, onNavigate, stats }: Props) {
           </button>
         ))}
       </nav>
-      <div className="cms-storage">
-        <div className="cms-storage-text">
-          {totalBytesLabel(stats.bytes)} / 50 GB
+      {!collapsed && (
+        <div className="cms-storage">
+          <div className="cms-storage-text">
+            {totalBytesLabel(stats.bytes)} / 50 GB
+          </div>
+          <div className="cms-storage-bar">
+            <span style={{ width: `${pct}%` }} />
+          </div>
         </div>
-        <div className="cms-storage-bar">
-          <span style={{ width: `${pct}%` }} />
-        </div>
-      </div>
+      )}
     </aside>
   );
 }

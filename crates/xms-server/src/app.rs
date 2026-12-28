@@ -12,7 +12,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::context::AppContext;
 use crate::events::events;
-use crate::modules::{ai, content, editing, health, jobs_api, library, settings};
+use crate::modules::{ai, content, editing, fonts, health, jobs_api, library, settings};
 
 /// All `/api/*` routes.
 fn api_router(ctx: Arc<AppContext>) -> Router {
@@ -23,9 +23,10 @@ fn api_router(ctx: Arc<AppContext>) -> Router {
         .merge(content::routes::router(max_upload))
         .merge(library::router())
         .merge(settings::router())
+        .merge(fonts::router(max_upload))
         .merge(jobs_api::router())
         .merge(ai::router())
-        .merge(editing::router())
+        .merge(editing::router(max_upload))
         .fallback(|| async { (StatusCode::NOT_FOUND, "unknown API endpoint") })
         .with_state(ctx)
 }

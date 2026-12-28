@@ -74,7 +74,10 @@
 | GET | `/api/collections/{id}` | | `CollectionView` |
 | PATCH | `/api/collections/{id}` | `{ name?, description? }` | `CollectionView` |
 | DELETE | `/api/collections/{id}` | | 204（删除文档索引与受管目录） |
-| POST | `/api/collections/{id}/upload` | multipart `file`（可多个） | `{ saved, collectionId }` |
+| POST | `/api/collections/{id}/upload/check` | `{ files: [{ name, path }] }` | `{ conflicts: [{ name, path }] }` |
+| POST | `/api/collections/{id}/upload` | multipart `file`（可多个）、`path` 相对目录、`conflict=rename\|overwrite\|version` | `{ saved, collectionId }` |
+| GET | `/api/documents/{id}/versions` | | `VersionView[]`（最新在前） |
+| GET | `/api/documents/{id}/versions/{version}/download` | | 下载某版本文件 |
 | POST | `/api/documents/delete` | `{ ids }` | `{ deleted, failed }` |
 | DELETE | `/api/documents/{id}` | | 204 |
 
@@ -115,6 +118,7 @@
 ├─ library.db                     xms-core 文档索引库（WAL）
 ├─ cms.db                         CMS 元数据库（collections，WAL）
 ├─ content/collections/<id>/      受管内容文件（上传文档）
+├─ content/versions/<doc-id>/     历史版本归档文件
 ├─ tmp/exports/                   导出临时文件（用完即删）
 └─ models/                        本地模型（预留）
 ```

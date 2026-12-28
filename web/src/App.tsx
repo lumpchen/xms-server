@@ -31,6 +31,14 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [selectedCollectionId, setSelectedCollectionId] = useState<number | null>(null);
   const [viewerId, setViewerId] = useState<number | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("xms.sidebar.collapsed");
+      if (saved === "1") return true;
+      if (saved === "0") return false;
+    } catch {}
+    return typeof window !== "undefined" && window.innerWidth < 900;
+  });
   const [collectionModal, setCollectionModal] = useState<{ collection: Collection | null } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -74,7 +82,23 @@ export default function App() {
     };
   }, [refreshGlobal, showToast]);
 
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem("xms.sidebar.collapsed", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const navigate = useCallback((p: PageKey) => {
+    setViewerId(null);
+    setPage(p);
+  }, []);
+
   const openSearch = useCallback((q: string) => {
+    setViewerId(null);
     setQuery(q);
     setPage("search");
   }, []);
@@ -89,9 +113,10 @@ export default function App() {
             tags={tags}
             version={version}
             onOpenDocument={setViewerId}
-            onNavigate={setPage}
+            onNavigate={navigate}
             onOpenWorkspace={(id) => {
               setSelectedCollectionId(id);
+              setViewerId(null);
               setPage("documents");
             }}
             onNewCollection={() => setCollectionModal({ collection: null })}
@@ -121,6 +146,7 @@ export default function App() {
             collections={collections}
             onOpenWorkspace={(id) => {
               setSelectedCollectionId(id);
+              setViewerId(null);
               setPage("documents");
             }}
             onNewCollection={() => setCollectionModal({ collection: null })}
@@ -144,10 +170,31 @@ export default function App() {
 
   return (
     <div className="cms-shell">
-      <AppSidebar page={page} onNavigate={setPage} stats={stats} />
+      <AppSidebar page={page} onNavigate={navigate} stats={stats} collapsed={sidebarCollapsed} onToggleCollapse={toggleSidebar} />
       <div className="cms-main">
         <TopBar query={query} setQuery={setQuery} onSearch={openSearch} />
-        <main className="cms-content">{renderPage()}</main>
+        <main className="cms-content">
+          {viewerId != null ? (
+            <DocumentViewer
+              docId={viewerId}
+              collections={collections}
+              onBack={() => setViewerId(null)}
+              onDeleted={() => {
+                onDataChanged().catch(() => {});
+              }}
+              onTagsChanged={() => {
+                refreshGlobal().catch(() => {});
+                setVersion((v) => v + 1);
+              }}
+              onDocumentChanged={() => {
+                onDataChanged().catch(() => {});
+              }}
+              onToast={showToast}
+            />
+          ) : (
+            renderPage()
+          )}
+        </main>
       </div>
       {collectionModal && (
         <CollectionModal
@@ -157,20 +204,6 @@ export default function App() {
           onSaved={async (c) => {
             await onDataChanged();
             showToast("info", collectionModal.collection ? t("已保存工作区“{name}”", { name: c.name }) : t("已创建内容库“{name}”", { name: c.name }));
-          }}
-        />
-      )}
-      {viewerId != null && (
-        <DocumentViewer
-          docId={viewerId}
-          collections={collections}
-          onClose={() => setViewerId(null)}
-          onDeleted={() => {
-            onDataChanged().catch(() => {});
-          }}
-          onTagsChanged={() => {
-            refreshGlobal().catch(() => {});
-            setVersion((v) => v + 1);
           }}
         />
       )}
