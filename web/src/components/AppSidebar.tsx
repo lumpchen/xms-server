@@ -7,7 +7,6 @@ export type PageKey = "home" | "search" | "documents" | "workspaces" | "shared" 
 
 const NAV: { key: PageKey; label: string; icon: IconName }[] = [
   { key: "home", label: "首页", icon: "home" },
-  { key: "search", label: "搜索", icon: "search" },
   { key: "documents", label: "文档", icon: "documents" },
   { key: "workspaces", label: "工作区", icon: "workspaces" },
   { key: "shared", label: "共享", icon: "shared" },
