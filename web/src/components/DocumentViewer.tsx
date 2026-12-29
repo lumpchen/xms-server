@@ -938,9 +938,10 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                 />
               )
             ) : (
-              <div
-                ref={viewportRef}
-                className={"cms-preview-canvas" + (canPan ? " pannable" : "") + (panning ? " panning" : "")}
+              <div className="cms-preview-stage">
+                <div
+                  ref={viewportRef}
+                  className={"cms-preview-canvas" + (canPan ? " pannable" : "") + (panning ? " panning" : "")}
                 onMouseDown={(e) => {
                   const el = viewportRef.current;
                   if (e.button !== 0 || !el || !(el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)) return;
@@ -964,7 +965,9 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                   )
                 )}
                 {!isText && (imgLoading || waitingPdf || waitingDoc) && (
-                  <div className="cms-viewer-loading"><span className="cms-spinner" /> {waitingPdf || waitingDoc ? t("正在打开…") : t("正在渲染预览…")}</div>
+                  <div className="cms-preview-loading" role="status">
+                    <div className="cms-viewer-loading"><span className="cms-spinner" /> {waitingPdf || waitingDoc ? t("正在打开…") : t("正在渲染预览…")}</div>
+                  </div>
                 )}
                 {!isText && imgUrl && (
                   <div className="cms-pv-wrap">
@@ -1014,6 +1017,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
                     <span className="cms-muted">{imgError || statusError ? t("当前无法渲染预览：{m}", { m: imgError || statusError || "" }) : t("暂不支持预览此格式，可下载后查看。")}</span>
                   </div>
                 )}
+                </div>
               </div>
             )}
             <div className="cms-preview-toolbar">
