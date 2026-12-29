@@ -57,6 +57,7 @@ async fn resolve_collection_source(ctx: &Arc<AppContext>, collection_id: Option<
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SearchMode {
+    Auto,
     Keyword,
     Semantic,
     Hybrid,
@@ -65,10 +66,56 @@ enum SearchMode {
 fn parse_search_mode(raw: Option<&str>) -> ApiResult<SearchMode> {
     match raw.unwrap_or("keyword").trim().to_ascii_lowercase().as_str() {
         "" | "keyword" => Ok(SearchMode::Keyword),
+        "auto" => Ok(SearchMode::Auto),
         "semantic" => Ok(SearchMode::Semantic),
         "hybrid" => Ok(SearchMode::Hybrid),
-        _ => Err(ApiError::bad_request("invalid search mode (expected keyword, semantic or hybrid)")),
+        _ => Err(ApiError::bad_request("invalid search mode (expected auto, keyword, semantic or hybrid)")),
     }
+}
+
+fn looks_like_semantic_query(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() {
+        return false;
+    }
+    if t.contains('"') || t.contains('“') || t.contains('”') {
+        return false;
+    }
+    if t.contains('?') || t.contains('？') {
+        return true;
+    }
+    const ZH_CUES: &[&str] = &[
+        "什么", "怎么", "如何", "为什么", "为何", "哪些", "哪个", "哪里", "是否", "能否", "可否", "请问", "介绍", "解释", "说明", "总结",
+        "概括", "区别", "差异", "原因", "方法", "步骤", "含义", "意思", "关系", "影响", "多少", "作用", "分析", "比较", "对比", "优缺点", "建议",
+        "吗", "呢",
+    ];
+    if ZH_CUES.iter().any(|c| t.contains(c)) {
+        return true;
+    }
+    let lower = t.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+        .filter(|w| !w.is_empty())
+        .collect();
+    const EN_CUES: &[&str] = &[
+        "what", "how", "why", "when", "where", "which", "who", "whom", "whose", "does", "do", "did", "can", "could", "should", "would",
+        "explain", "describe", "summary", "summarize", "compare", "difference", "differences", "tell", "please", "meaning", "overview",
+    ];
+    if words.iter().any(|w| EN_CUES.contains(w)) {
+        return true;
+    }
+    const EXTS: &[&str] = &["pdf", "docx", "doc", "pptx", "ppt", "xlsx", "xls", "md", "txt", "csv", "png", "jpg", "jpeg", "json"];
+    if words.iter().any(|w| EXTS.contains(w)) || t.contains('/') || t.contains('\\') {
+        return false;
+    }
+    if words.len() >= 3 {
+        return true;
+    }
+    let cjk = t
+        .chars()
+        .filter(|c| matches!(*c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF))
+        .count();
+    cjk >= 4
 }
 
 fn semantic_snippet(text: &str) -> String {
@@ -165,12 +212,12 @@ fn search_with_embeddings(db: &PathBuf, embed: &Arc<EmbeddingService>, mode: Sea
     if matches!(req.sort.as_deref(), Some(s) if s != "relevance" && !s.is_empty()) {
         return lib.search_in_source(&query, source_filter);
     }
-    if mode == SearchMode::Keyword {
+    if mode == SearchMode::Keyword || mode == SearchMode::Auto {
         return lib.search_in_source(&query, source_filter);
     }
     let semantic = embed.query_for_search(&lib, &req.text)?;
     match (mode, semantic) {
-        (SearchMode::Keyword, _) => lib.search_in_source(&query, source_filter),
+        (SearchMode::Auto, _) | (SearchMode::Keyword, _) => lib.search_in_source(&query, source_filter),
         (SearchMode::Semantic, None) => Err(anyhow::anyhow!(
             "semantic search is not ready: enable an embedding model in Settings and wait until document vectors are generated"
         )),
@@ -193,7 +240,16 @@ fn search_with_embeddings(db: &PathBuf, embed: &Arc<EmbeddingService>, mode: Sea
 }
 
 async fn search(State(ctx): State<Arc<AppContext>>, Json(req): Json<SearchRequest>) -> ApiResult<Json<Vec<SearchHitDto>>> {
-    let mode = parse_search_mode(req.mode.as_deref())?;
+    let requested = parse_search_mode(req.mode.as_deref())?;
+    let mode = if requested == SearchMode::Auto {
+        if !req.text.trim().is_empty() && looks_like_semantic_query(&req.text) {
+            SearchMode::Hybrid
+        } else {
+            SearchMode::Keyword
+        }
+    } else {
+        requested
+    };
     let source_filter = resolve_collection_source(&ctx, req.collection_id).await?;
     let map = collection_map(&ctx).await?;
     let hits = if mode == SearchMode::Keyword || req.text.trim().is_empty() {

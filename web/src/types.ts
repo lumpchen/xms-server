@@ -154,4 +154,4 @@ export interface EmbedStatus {
   ready: boolean;
 }
 
-export type SearchMode = "keyword" | "semantic" | "hybrid";
+export type SearchMode = "auto" | "keyword" | "semantic" | "hybrid";

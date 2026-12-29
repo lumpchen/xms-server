@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
-import type { Collection, EmbedStatus, SearchHit, Tag } from "../types";
+import type { Collection, SearchHit, Tag } from "../types";
 import { collectionColor, timeAgo, totalBytesLabel } from "../cmsFormat";
 import { DocumentIcon } from "./DocumentIcon";
 import { Icon } from "./icons";
 
 interface Props {
   query: string;
-  setQuery: (q: string) => void;
   collections: Collection[];
   tags: Tag[];
   onOpenDocument: (id: number) => void;
@@ -33,57 +32,19 @@ function Snippet({ text }: { text: string }) {
   );
 }
 
-export function SearchPage({ query, setQuery, collections, tags, onOpenDocument }: Props) {
+export function SearchPage({ query, collections, tags, onOpenDocument }: Props) {
   const [type, setType] = useState("all");
   const [collectionId, setCollectionId] = useState<number | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
-  const [tick, setTick] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [embed, setEmbed] = useState<EmbedStatus | null>(null);
-  const [semantic, setSemantic] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("xms.search.semantic") === "1";
-    } catch {
-      return false;
-    }
-  });
   const seq = useRef(0);
 
   const ext = TYPES.find((x) => x.key === type)?.ext ?? null;
   const hasCriteria = query.trim() !== "" || type !== "all" || collectionId != null || activeTag != null;
-  const semanticReady = !!embed?.ready;
-  const semanticActive = semantic && semanticReady;
-
-  useEffect(() => {
-    let live = true;
-    const load = () => {
-      api
-        .embedStatus()
-        .then((s) => live && setEmbed(s))
-        .catch(() => {});
-    };
-    load();
-    const timer = window.setInterval(load, 5000);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  function toggleSemantic() {
-    if (!semanticReady) return;
-    setSemantic((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem("xms.search.semantic", next ? "1" : "0");
-      } catch {}
-      return next;
-    });
-  }
 
   useEffect(() => {
     if (!hasCriteria) {
@@ -97,7 +58,7 @@ export function SearchPage({ query, setQuery, collections, tags, onOpenDocument 
     setSearchError(null);
     const timer = window.setTimeout(async () => {
       try {
-        const r = await api.search(query.trim(), activeTag ? [activeTag] : [], ext, collectionId, 50, 0, null, false, semanticActive ? "hybrid" : "keyword");
+        const r = await api.search(query.trim(), activeTag ? [activeTag] : [], ext, collectionId, 50, 0, null, false, "auto");
         if (mine !== seq.current) return;
         setHits(r);
         setSearched(true);
@@ -111,7 +72,7 @@ export function SearchPage({ query, setQuery, collections, tags, onOpenDocument 
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [query, type, ext, collectionId, activeTag, tick, hasCriteria, semanticActive]);
+  }, [query, type, ext, collectionId, activeTag, hasCriteria]);
 
   const colName = (id: number | null) => collections.find((c) => c.id === id)?.name ?? t("默认工作区");
 
@@ -120,25 +81,9 @@ export function SearchPage({ query, setQuery, collections, tags, onOpenDocument 
       <div className="cms-page-head">
         <div>
           <h1>{t("搜索")}</h1>
-          <p className="cms-subtitle">{t("搜索文件名、标题和正文内容")}</p>
+          <p className="cms-subtitle">{t("在顶部搜索框输入关键词或自然语言问题，自动选择关键词或语义检索")}</p>
         </div>
       </div>
-
-      <form
-        className="cms-search-hero"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTick((n) => n + 1);
-        }}
-      >
-        <div className="cms-search-hero-input">
-          <Icon name="search" size={20} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("输入关键词搜索文档...")} aria-label={t("搜索文档")} autoFocus />
-        </div>
-        <button type="submit" className="cms-btn primary large">
-          <Icon name="search" size={17} /> {t("搜索")}
-        </button>
-      </form>
 
       <div className="cms-search-filters">
         <div className="cms-type-pills">
@@ -147,17 +92,6 @@ export function SearchPage({ query, setQuery, collections, tags, onOpenDocument 
               {t(x.label)}
             </button>
           ))}
-          <span className="cms-pill-divider" />
-          <button
-            type="button"
-            className={"cms-pill cms-pill-semantic" + (semanticActive ? " on" : "")}
-            onClick={toggleSemantic}
-            disabled={!semanticReady}
-            aria-pressed={semanticActive}
-            title={semanticReady ? t("按语义查找意思相近的文档") : t("请先在设置中配置语义检索模型")}
-          >
-            <Icon name="spark" size={14} /> {t("语义检索")}
-          </button>
         </div>
         <button type="button" className="cms-linkbtn" onClick={() => setAdvanced((v) => !v)}>
           {t("高级搜索")} <Icon name="chevronDown" size={14} style={{ transform: advanced ? "rotate(180deg)" : undefined }} />
@@ -217,7 +151,7 @@ export function SearchPage({ query, setQuery, collections, tags, onOpenDocument 
         <div className="cms-card cms-empty">
           <span className="cms-empty-icon"><Icon name="search" size={28} /></span>
           <h2>{t("开始搜索你的文档")}</h2>
-          <p className="cms-muted">{t("在上方输入关键词，支持中文子串匹配文件名、标题与正文。")}</p>
+          <p className="cms-muted">{t("在顶部搜索框输入关键词或自然语言问题。")}</p>
         </div>
       )}
 

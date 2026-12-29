@@ -125,7 +125,7 @@ export default function App() {
           />
         );
       case "search":
-        return <SearchPage query={query} setQuery={setQuery} collections={collections} tags={tags} onOpenDocument={setViewerId} />;
+        return <SearchPage query={query} collections={collections} tags={tags} onOpenDocument={setViewerId} />;
       case "documents":
         return (
           <DocumentsPage

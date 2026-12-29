@@ -808,4 +808,8 @@ export const en: Record<string, string> = {
   "语义检索已可用。": "Semantic search is ready.",
   "请先在设置中配置语义检索模型": "Configure a semantic search model in Settings first",
   "请选择 .gguf 模型文件": "Choose a .gguf model file",
+  "搜索文档或提问... (Ctrl + K)": "Search documents or ask a question... (Ctrl + K)",
+  "搜索文档或提问": "Search documents or ask a question",
+  "在顶部搜索框输入关键词或自然语言问题，自动选择关键词或语义检索": "Type keywords or a natural-language question in the top search bar; keyword or semantic search is selected automatically",
+  "在顶部搜索框输入关键词或自然语言问题。": "Type keywords or a natural-language question in the top search bar.",
 };

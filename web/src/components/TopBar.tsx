@@ -31,8 +31,8 @@ export function TopBar({ query, setQuery, onSearch }: Props) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) onSearch(query);
           }}
-          placeholder={t("搜索文档... (Ctrl + K)")}
-          aria-label={t("搜索文档")}
+          placeholder={t("搜索文档或提问... (Ctrl + K)")}
+          aria-label={t("搜索文档或提问")}
         />
         {query && (
           <button type="button" className="cms-clear" onClick={() => setQuery("")} aria-label={t("清空")}>
