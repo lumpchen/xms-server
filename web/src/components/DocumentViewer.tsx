@@ -126,6 +126,9 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const isText = doc != null && TEXT_EXTS.has(ext);
   const waitingPdf = pdfEnabled && !st && !ed.error;
   const waitingDoc = textEnabled && !dx.st && !dx.error;
+  const showPdfGrid = pdfEnabled && organizing && st != null;
+  const showSlideGrid = textEnabled && isPptxDoc && slides && dx.st != null;
+  const gridShown = showPdfGrid || showSlideGrid;
 
   const replaceImgUrl = useCallback((next: string | null) => {
     const old = imgUrlRef.current;
@@ -271,12 +274,14 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    const measure = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) setBox({ w: el.clientWidth, h: el.clientHeight });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [doc, isText, pdfEnabled]);
+  }, [doc, isText, pdfEnabled, textEnabled, gridShown]);
 
   const base = nat && nat.w > 0 && nat.h > 0 && imgScale > 0 ? { w: nat.w / imgScale, h: nat.h / imgScale } : null;
   const fitPct =
@@ -728,9 +733,6 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const group = doc ? fileGroup(doc.ext) : "other";
   const canExport = group === "word" || group === "ppt" || group === "excel";
   const canEdit = isPdfDoc || isDocx;
-  const showPdfGrid = pdfEnabled && organizing && st;
-  const showSlideGrid = textEnabled && isPptxDoc && slides && dx.st;
-  const gridShown = showPdfGrid || showSlideGrid;
   const working = imgLoading || ed.busy || dx.busy;
   const imgStyle = base ? { width: `${(base.w * pct) / 100}px`, height: `${(base.h * pct) / 100}px` } : { visibility: "hidden" as const, width: 0, height: 0 };
   const statusError = (pdfEnabled && ed.error) || (textEnabled && dx.error) || imgError;
