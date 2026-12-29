@@ -3,6 +3,7 @@ import { api, confirmAction, docxEdit, pdfEdit, pngToUrl, pptxEdit, type AddSpec
 import { t } from "../i18n";
 import type { Collection, Doc, DocumentVersion } from "../types";
 import { collectionColor, formatDate, totalBytesLabel } from "../cmsFormat";
+import { DocumentChat } from "./DocumentChat";
 import { DocumentIcon, fileGroup } from "./DocumentIcon";
 import { Icon } from "./icons";
 import { MarkdownContent } from "./MarkdownContent";
@@ -83,7 +84,8 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   const [panning, setPanning] = useState(false);
   const panFrom = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
 
-  const [tab, setTab] = useState<"info" | "versions" | "activity">("info");
+  const [sideTab, setSideTab] = useState<"details" | "chat">("details");
+  const [openSections, setOpenSections] = useState<Set<"info" | "versions" | "activity">>(() => new Set(["info"]));
   const [versions, setVersions] = useState<DocumentVersion[] | null>(null);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionsTick, setVersionsTick] = useState(0);
@@ -167,7 +169,8 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     setImgError(null);
     setCanPan(false);
     setPanning(false);
-    setTab("info");
+    setSideTab("details");
+    setOpenSections(new Set(["info"]));
     setVersions(null);
     setVersionsLoading(false);
     setViewVersion(null);
@@ -218,7 +221,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
   }, [doc, isText, viewVersion]);
 
   useEffect(() => {
-    if (tab !== "versions" || !doc) return;
+    if (!openSections.has("versions") || !doc) return;
     let live = true;
     setVersionsLoading(true);
     api
@@ -229,7 +232,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     return () => {
       live = false;
     };
-  }, [tab, doc, versionsTick]);
+  }, [openSections, doc, versionsTick]);
 
   useEffect(() => {
     if (!doc || viewVersion == null) return;
@@ -550,6 +553,15 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
     applyVersion(next);
   }
 
+  function toggleSection(k: "info" | "versions" | "activity") {
+    setOpenSections((cur) => {
+      const next = new Set(cur);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+  }
+
   function resetSubModes() {
     setOrganizing(false);
     setEditing(false);
@@ -763,6 +775,16 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
         <div className="cms-viewer-actions">
           {doc && (
             <>
+              {!pdfEnabled && viewVersion == null && (
+                <button
+                  type="button"
+                  className={"cms-btn" + (sideTab === "chat" ? " primary" : "")}
+                  onClick={() => setSideTab(sideTab === "chat" ? "details" : "chat")}
+                  title={t("针对这份文档提问")}
+                >
+                  <Icon name="spark" size={16} /> {t("问文档")}
+                </button>
+              )}
               {canEdit && !editMode && viewVersion == null && (
                 <button type="button" className="cms-btn primary" onClick={() => setEditMode(true)} disabled={busy}>
                   <Icon name="edit" size={16} /> {t("编辑")}
@@ -846,7 +868,7 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
       {error && <div className="cms-viewer-error">{error}</div>}
 
       {doc && (
-        <div className={"cms-viewer-body" + (pdfEnabled ? " pdf-editing" : "")}>
+        <div className={"cms-viewer-body" + (pdfEnabled ? " pdf-editing" : "") + (!pdfEnabled && sideTab === "chat" ? " chat-tab" : "")}>
           {pdfEnabled && (
             <PdfTools
               disabled={!st || ed.busy}
@@ -1139,105 +1161,131 @@ export function DocumentViewer({ docId, collections, onBack, onDeleted, onTagsCh
 
           {!pdfEnabled && (
             <aside className="cms-viewer-side">
-              <div className="cms-viewer-tabs">
-                <button type="button" className={tab === "info" ? "on" : ""} onClick={() => setTab("info")}>
-                  {t("信息")}
+              <div className="cms-side-tabs">
+                <button type="button" className={sideTab === "details" ? "on" : ""} onClick={() => setSideTab("details")}>
+                  {t("详情")}
                 </button>
-                <button type="button" className={tab === "versions" ? "on" : ""} onClick={() => setTab("versions")}>
-                  {t("版本")}
-                </button>
-                <button type="button" className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>
-                  {t("动态")}
+                <button type="button" className={sideTab === "chat" ? "on" : ""} onClick={() => setSideTab("chat")}>
+                  <Icon name="spark" size={15} /> {t("AI 对话")}
                 </button>
               </div>
               {note && <p className="cms-inline-note">{note}</p>}
-              {tab === "info" && (
-                <div className="cms-viewer-info">
-                  <section>
-                    <h3>{t("标签")}</h3>
-                    <div className="cms-tag-editor">
-                      {doc.tags.map((tag) => (
-                        <span key={tag} className="cms-tag-chip">
-                          {tag}
-                          <button type="button" onClick={() => removeTag(tag)} aria-label={t("移除标签")}>
-                            ×
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                    <input
-                      className="cms-tag-input"
-                      value={newTag}
-                      onChange={(e) => setNewTag(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void addTag();
-                        }
-                      }}
-                      placeholder={t("添加标签，按回车确认")}
-                    />
+              <div className="cms-side-panel" hidden={sideTab !== "details"}>
+                <div className="cms-side-drawers">
+                  <section className={"cms-drawer" + (openSections.has("info") ? " open" : "")}>
+                    <button type="button" className="cms-drawer-head" onClick={() => toggleSection("info")} aria-expanded={openSections.has("info")}>
+                      <span className="cms-drawer-ico"><Icon name="file" size={16} /></span>
+                      <span className="cms-drawer-title">{t("文档信息")}</span>
+                      <Icon name="chevronDown" size={16} className={"cms-drawer-chevron" + (openSections.has("info") ? " open" : "")} />
+                    </button>
+                    {openSections.has("info") && (
+                      <div className="cms-drawer-body cms-viewer-info">
+                        <section>
+                          <h3>{t("标签")}</h3>
+                          <div className="cms-tag-editor">
+                            {doc.tags.map((tag) => (
+                              <span key={tag} className="cms-tag-chip">
+                                {tag}
+                                <button type="button" onClick={() => removeTag(tag)} aria-label={t("移除标签")}>
+                                  ×
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                          <input
+                            className="cms-tag-input"
+                            value={newTag}
+                            onChange={(e) => setNewTag(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void addTag();
+                              }
+                            }}
+                            placeholder={t("添加标签，按回车确认")}
+                          />
+                        </section>
+                        <section>
+                          <h3>{t("详情")}</h3>
+                          <dl className="cms-meta-list">
+                            <div><dt>{t("类型")}</dt><dd>{doc.ext.toUpperCase()}</dd></div>
+                            <div><dt>{t("大小")}</dt><dd>{totalBytesLabel(doc.size)}</dd></div>
+                            <div><dt>{t("工作区")}</dt><dd>{col?.name ?? t("默认工作区")}</dd></div>
+                            {doc.pages != null && <div><dt>{t("页数")}</dt><dd>{doc.pages}</dd></div>}
+                            <div><dt>{t("作者")}</dt><dd>{doc.author || "—"}</dd></div>
+                            <div><dt>{t("修改时间")}</dt><dd>{formatDate(doc.mtime)}</dd></div>
+                            <div><dt>{t("索引时间")}</dt><dd>{formatDate(doc.indexedAt)}</dd></div>
+                          </dl>
+                        </section>
+                      </div>
+                    )}
                   </section>
-                  <section>
-                    <h3>{t("详情")}</h3>
-                    <dl className="cms-meta-list">
-                      <div><dt>{t("类型")}</dt><dd>{doc.ext.toUpperCase()}</dd></div>
-                      <div><dt>{t("大小")}</dt><dd>{totalBytesLabel(doc.size)}</dd></div>
-                      <div><dt>{t("工作区")}</dt><dd>{col?.name ?? t("默认工作区")}</dd></div>
-                      {doc.pages != null && <div><dt>{t("页数")}</dt><dd>{doc.pages}</dd></div>}
-                      <div><dt>{t("作者")}</dt><dd>{doc.author || "—"}</dd></div>
-                      <div><dt>{t("修改时间")}</dt><dd>{formatDate(doc.mtime)}</dd></div>
-                      <div><dt>{t("索引时间")}</dt><dd>{formatDate(doc.indexedAt)}</dd></div>
-                    </dl>
+                  <section className={"cms-drawer" + (openSections.has("versions") ? " open" : "")}>
+                    <button type="button" className="cms-drawer-head" onClick={() => toggleSection("versions")} aria-expanded={openSections.has("versions")}>
+                      <span className="cms-drawer-ico"><Icon name="clock" size={16} /></span>
+                      <span className="cms-drawer-title">{t("版本历史")}</span>
+                      {versions && versions.length > 0 && <span className="cms-drawer-count">{versions.length}</span>}
+                      <Icon name="chevronDown" size={16} className={"cms-drawer-chevron" + (openSections.has("versions") ? " open" : "")} />
+                    </button>
+                    {openSections.has("versions") && (
+                      <div className="cms-drawer-body cms-viewer-versions">
+                        {versionsLoading ? (
+                          <div className="cms-viewer-loading"><span className="cms-spinner" /></div>
+                        ) : versions && versions.length > 0 ? (
+                          versions.map((v) => {
+                            const selected = viewVersion == null ? v.current : viewVersion === v.version;
+                            return (
+                              <div key={v.version} className={"cms-version-row" + (v.current ? " current" : "") + (selected ? " selected" : "")}>
+                                <button type="button" className="cms-version-main" onClick={() => void showVersion(v)} title={t("查看此版本")}>
+                                  <span className="cms-version-badge">v{v.version}</span>
+                                  <div className="cms-version-info">
+                                    <strong>{v.name}</strong>
+                                    <span className="cms-muted">{totalBytesLabel(v.size)} · {formatDate(v.createdAt)}</span>
+                                  </div>
+                                  {selected && !v.current ? <span className="cms-pill-tag">{t("正在查看")}</span> : v.current ? <span className="cms-pill-tag">{t("当前版本")}</span> : null}
+                                </button>
+                                <button type="button" className="cms-iconbtn" title={t("下载")} aria-label={t("下载")} onClick={() => api.openDocumentVersion(doc.id, v.version)}>
+                                  <Icon name="download" size={16} />
+                                </button>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <p className="cms-muted cms-small">{t("暂无版本记录")}</p>
+                        )}
+                      </div>
+                    )}
                   </section>
-                </div>
-              )}
-              {tab === "versions" && (
-                <div className="cms-viewer-versions">
-                  {versionsLoading ? (
-                    <div className="cms-viewer-loading"><span className="cms-spinner" /></div>
-                  ) : versions && versions.length > 0 ? (
-                    versions.map((v) => {
-                      const selected = viewVersion == null ? v.current : viewVersion === v.version;
-                      return (
-                        <div key={v.version} className={"cms-version-row" + (v.current ? " current" : "") + (selected ? " selected" : "")}>
-                          <button type="button" className="cms-version-main" onClick={() => void showVersion(v)} title={t("查看此版本")}>
-                            <span className="cms-version-badge">v{v.version}</span>
-                            <div className="cms-version-info">
-                              <strong>{v.name}</strong>
-                              <span className="cms-muted">{totalBytesLabel(v.size)} · {formatDate(v.createdAt)}</span>
-                            </div>
-                            {selected && !v.current ? <span className="cms-pill-tag">{t("正在查看")}</span> : v.current ? <span className="cms-pill-tag">{t("当前版本")}</span> : null}
-                          </button>
-                          <button type="button" className="cms-iconbtn" title={t("下载")} aria-label={t("下载")} onClick={() => api.openDocumentVersion(doc.id, v.version)}>
-                            <Icon name="download" size={16} />
-                          </button>
+                  <section className={"cms-drawer" + (openSections.has("activity") ? " open" : "")}>
+                    <button type="button" className="cms-drawer-head" onClick={() => toggleSection("activity")} aria-expanded={openSections.has("activity")}>
+                      <span className="cms-drawer-ico"><Icon name="activity" size={16} /></span>
+                      <span className="cms-drawer-title">{t("动态")}</span>
+                      <Icon name="chevronDown" size={16} className={"cms-drawer-chevron" + (openSections.has("activity") ? " open" : "")} />
+                    </button>
+                    {openSections.has("activity") && (
+                      <div className="cms-drawer-body cms-viewer-activity">
+                        <div className="cms-timeline-item">
+                          <span className="cms-timeline-dot blue" />
+                          <div>
+                            <strong>{t("文档已索引")}</strong>
+                            <span className="cms-muted">{formatDate(doc.indexedAt)}</span>
+                          </div>
                         </div>
-                      );
-                    })
-                  ) : (
-                    <p className="cms-muted cms-small">{t("暂无版本记录")}</p>
-                  )}
+                        <div className="cms-timeline-item">
+                          <span className="cms-timeline-dot green" />
+                          <div>
+                            <strong>{t("文件最后修改")}</strong>
+                            <span className="cms-muted">{formatDate(doc.mtime)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
                 </div>
-              )}
-              {tab === "activity" && (
-                <div className="cms-viewer-activity">
-                  <div className="cms-timeline-item">
-                    <span className="cms-timeline-dot blue" />
-                    <div>
-                      <strong>{t("文档已索引")}</strong>
-                      <span className="cms-muted">{formatDate(doc.indexedAt)}</span>
-                    </div>
-                  </div>
-                  <div className="cms-timeline-item">
-                    <span className="cms-timeline-dot green" />
-                    <div>
-                      <strong>{t("文件最后修改")}</strong>
-                      <span className="cms-muted">{formatDate(doc.mtime)}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
+              </div>
+              <div className="cms-side-panel" hidden={sideTab !== "chat"}>
+                <DocumentChat docId={doc.id} docName={doc.name} onJumpPage={(p) => go(p)} />
+              </div>
             </aside>
           )}
         </div>

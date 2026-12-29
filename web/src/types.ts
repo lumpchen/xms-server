@@ -155,3 +155,41 @@ export interface EmbedStatus {
 }
 
 export type SearchMode = "auto" | "keyword" | "semantic" | "hybrid";
+
+export interface ApiView {
+  provider: string;
+  baseUrl: string;
+  model: string;
+  hasKey: boolean;
+}
+
+export interface LlmConfigView {
+  mode: "local" | "api";
+  model: string | null;
+  api: ApiView;
+}
+
+export interface LlmConfigInput {
+  mode: "local" | "api";
+  model: string | null;
+  api: { provider: string; baseUrl: string; model: string; key?: string };
+}
+
+export interface LlmStatus {
+  backend: "local" | "api";
+  label: string;
+  ready: boolean;
+  host: string | null;
+}
+
+export interface AskPassage {
+  docId: number;
+  name: string;
+  page: number | null;
+  text: string;
+}
+
+export interface AskAnswer {
+  passages: AskPassage[];
+  text: string;
+}

@@ -35,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(cfg.tmp_dir()).ok();
     std::fs::create_dir_all(&cfg.fonts_dir).with_context(|| format!("create fonts dir {}", cfg.fonts_dir.display()))?;
     std::fs::create_dir_all(&cfg.embed_dir).with_context(|| format!("create embed dir {}", cfg.embed_dir.display()))?;
+    std::fs::create_dir_all(&cfg.llm_dir).with_context(|| format!("create models dir {}", cfg.llm_dir.display()))?;
 
     Library::open(&cfg.library_db).with_context(|| format!("open library {}", cfg.library_db.display()))?;
 

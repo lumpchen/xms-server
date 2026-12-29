@@ -1,7 +1,7 @@
 
 
 import { onEvent, type UnlistenFn } from "./events";
-import type { Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, EmbedConfigView, EmbedModelInfo, EmbedStatus, FontFileInfo, IndexLimits, LibraryStats, ScanReport, SearchHit, SearchMode, Tag, UploadEntry, UploadResult } from "./types";
+import type { AskAnswer, Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, EmbedConfigView, EmbedModelInfo, EmbedStatus, FontFileInfo, IndexLimits, LibraryStats, LlmConfigInput, LlmConfigView, LlmStatus, ScanReport, SearchHit, SearchMode, Tag, UploadEntry, UploadResult } from "./types";
 
 export type { UnlistenFn };
 
@@ -205,6 +205,29 @@ export const api = {
     if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
     return (await res.json()) as EmbedModelInfo;
   },
+
+  getLlmConfig: () => get<LlmConfigView>("/api/llm/config"),
+  setLlmConfig: (config: LlmConfigInput) => put<LlmConfigView>("/api/llm/config", config),
+  listLlmModels: () => get<EmbedModelInfo[]>("/api/llm/models"),
+  llmStatus: () => get<LlmStatus>("/api/llm/status"),
+  downloadLlmModel: async (id: string): Promise<void> => {
+    const res = await fetch("/api/llm/models/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+  },
+  cancelLlmDownload: (id: string) => post<void>("/api/llm/models/cancel", { id }),
+  deleteLlmModel: (id: string) => del<void>(`/api/llm/models${qs({ id })}`),
+  uploadLlmModel: async (file: File): Promise<EmbedModelInfo> => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    const res = await fetch("/api/llm/models/upload", { method: "POST", body: fd });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+    return (await res.json()) as EmbedModelInfo;
+  },
+  askDocument: (docId: number, question: string, lang: string) => post<AskAnswer>("/api/ask/document", { docId, question, lang }),
 };
 
 export interface EditState {

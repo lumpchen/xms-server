@@ -6,6 +6,7 @@ import { formatDate, totalBytesLabel } from "../cmsFormat";
 import { Icon } from "./icons";
 import { UploadFontFolderDialog, type FontFolderFile } from "./UploadFontFolderDialog";
 import { EmbedSettings } from "./EmbedSettings";
+import { LlmSettings } from "./LlmSettings";
 
 interface Props {
   stats: LibraryStats;
@@ -278,6 +279,8 @@ export function SettingsPage({ stats, onToast }: Props) {
               <p className="cms-muted">{t("加载中…")}</p>
             )}
           </section>
+
+          <LlmSettings onToast={onToast} />
 
           <EmbedSettings onToast={onToast} />
 

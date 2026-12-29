@@ -18,6 +18,7 @@ pub struct Config {
 
     pub fonts_dir: PathBuf,
     pub embed_dir: PathBuf,
+    pub llm_dir: PathBuf,
 
     pub web_dir: PathBuf,
     pub watch_fs: bool,
@@ -90,6 +91,7 @@ impl Config {
         let content_dir = data_dir.join("content");
         let fonts_dir = data_dir.join("fonts");
         let embed_dir = data_dir.join("models").join("embed");
+        let llm_dir = data_dir.join("models");
         Ok(Some(Self {
             bind,
             data_dir,
@@ -98,6 +100,7 @@ impl Config {
             content_dir,
             fonts_dir,
             embed_dir,
+            llm_dir,
             web_dir,
             watch_fs,
             max_upload_bytes: env_max_upload_bytes(),
