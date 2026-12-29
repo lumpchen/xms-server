@@ -22,7 +22,7 @@ fn api_router(ctx: Arc<AppContext>) -> Router {
         .merge(settings::router())
         .merge(fonts::router(max_upload))
         .merge(jobs_api::router())
-        .merge(ai::router())
+        .merge(ai::router(max_upload))
         .merge(editing::router(max_upload))
         .fallback(|| async { (StatusCode::NOT_FOUND, "unknown API endpoint") })
         .with_state(ctx)

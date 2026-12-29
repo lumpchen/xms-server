@@ -10,6 +10,7 @@ use xms_server::jobs::Scanner;
 use xms_server::modules::content::repository::SqliteCollectionRepository;
 use xms_server::modules::content::storage::LocalContentStorage;
 use xms_server::modules::content::version_repository::SqliteVersionRepository;
+use xms_server::modules::ai::EmbeddingService;
 use xms_server::modules::content::ContentService;
 use xms_server::modules::editing::EditingService;
 
@@ -33,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&cfg.content_dir).with_context(|| format!("create content dir {}", cfg.content_dir.display()))?;
     std::fs::create_dir_all(cfg.tmp_dir()).ok();
     std::fs::create_dir_all(&cfg.fonts_dir).with_context(|| format!("create fonts dir {}", cfg.fonts_dir.display()))?;
+    std::fs::create_dir_all(&cfg.embed_dir).with_context(|| format!("create embed dir {}", cfg.embed_dir.display()))?;
 
     Library::open(&cfg.library_db).with_context(|| format!("open library {}", cfg.library_db.display()))?;
 
@@ -57,8 +59,22 @@ async fn main() -> anyhow::Result<()> {
     let storage = Arc::new(LocalContentStorage::new(cfg.content_dir.clone()));
     let content = ContentService::new(cfg.clone(), repo, versions, storage, scanner.clone())?;
     let editing = EditingService::new(cfg.clone(), content.clone());
+    let embed = EmbeddingService::new(cfg.clone(), events.clone());
 
-    let ctx = Arc::new(AppContext { config: cfg.clone(), events, scanner, content, editing });
+    let ctx = Arc::new(AppContext { config: cfg.clone(), events, scanner, content, editing, embed });
+    ctx.embed.kick();
+    let mut ev_rx = ctx.events.subscribe();
+    let embed_bg = ctx.embed.clone();
+    tokio::spawn(async move {
+        loop {
+            match ev_rx.recv().await {
+                Ok(ev) if ev.event == "scan-finished" => embed_bg.kick(),
+                Ok(_) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
     let app = build_router(ctx, &cfg.web_dir);
     let listener = tokio::net::TcpListener::bind(cfg.bind).await.with_context(|| format!("bind {}", cfg.bind))?;
     tracing::info!("xms-server listening on http://{} (data dir: {})", cfg.bind, cfg.data_dir.display());

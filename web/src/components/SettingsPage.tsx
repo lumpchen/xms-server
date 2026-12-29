@@ -5,6 +5,7 @@ import type { FontFaceInfo, FontFileInfo, IndexLimits, LibraryStats } from "../t
 import { formatDate, totalBytesLabel } from "../cmsFormat";
 import { Icon } from "./icons";
 import { UploadFontFolderDialog, type FontFolderFile } from "./UploadFontFolderDialog";
+import { EmbedSettings } from "./EmbedSettings";
 
 interface Props {
   stats: LibraryStats;
@@ -277,6 +278,8 @@ export function SettingsPage({ stats, onToast }: Props) {
               <p className="cms-muted">{t("加载中…")}</p>
             )}
           </section>
+
+          <EmbedSettings onToast={onToast} />
 
           <section className="cms-card cms-settings-card">
             <div className="cms-settings-title-row">

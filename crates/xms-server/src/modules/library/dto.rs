@@ -82,6 +82,8 @@ pub struct SearchRequest {
     pub sort: Option<String>,
     #[serde(default)]
     pub desc: bool,
+    #[serde(default)]
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -5,6 +5,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::events::EventBus;
 use crate::jobs::Scanner;
 use crate::modules::content::ContentService;
+use crate::modules::ai::EmbeddingService;
 use crate::modules::editing::EditingService;
 
 pub struct AppContext {
@@ -13,6 +14,7 @@ pub struct AppContext {
     pub scanner: Arc<Scanner>,
     pub content: Arc<ContentService>,
     pub editing: Arc<EditingService>,
+    pub embed: Arc<EmbeddingService>,
 }
 
 pub async fn with_library<T, F>(ctx: &Arc<AppContext>, f: F) -> ApiResult<T>

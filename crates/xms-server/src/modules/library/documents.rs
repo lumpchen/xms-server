@@ -8,10 +8,11 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
-use xms_core::SearchQuery;
+use xms_core::{Document, SearchHit, SearchQuery};
 
 use crate::context::{with_library, AppContext};
 use crate::error::{run_blocking, ApiError, ApiResult};
+use crate::modules::ai::EmbeddingService;
 
 use super::dto::{DocumentDto, SearchHitDto, SearchRequest, StatsDto};
 
@@ -54,20 +55,168 @@ async fn resolve_collection_source(ctx: &Arc<AppContext>, collection_id: Option<
     }
 }
 
-async fn search(State(ctx): State<Arc<AppContext>>, Json(req): Json<SearchRequest>) -> ApiResult<Json<Vec<SearchHitDto>>> {
-    let source_filter = resolve_collection_source(&ctx, req.collection_id).await?;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SearchMode {
+    Keyword,
+    Semantic,
+    Hybrid,
+}
+
+fn parse_search_mode(raw: Option<&str>) -> ApiResult<SearchMode> {
+    match raw.unwrap_or("keyword").trim().to_ascii_lowercase().as_str() {
+        "" | "keyword" => Ok(SearchMode::Keyword),
+        "semantic" => Ok(SearchMode::Semantic),
+        "hybrid" => Ok(SearchMode::Hybrid),
+        _ => Err(ApiError::bad_request("invalid search mode (expected keyword, semantic or hybrid)")),
+    }
+}
+
+fn semantic_snippet(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > 220 {
+        let cut: String = flat.chars().take(220).collect();
+        format!("…{cut}…")
+    } else {
+        flat
+    }
+}
+
+fn matches_filters(doc: &Document, query: &SearchQuery, source_filter: Option<i64>) -> bool {
+    if let Some(sid) = source_filter {
+        if doc.source_id != sid {
+            return false;
+        }
+    }
+    if let Some(ext) = &query.ext {
+        if doc.ext != ext.trim_start_matches('.').to_ascii_lowercase() {
+            return false;
+        }
+    }
+    for tag in &query.tags {
+        if !doc.tags.iter().any(|t| t == tag) {
+            return false;
+        }
+    }
+    true
+}
+
+fn semantic_hits(lib: &xms_core::Library, model: &str, vec: &[f32], query: &SearchQuery, source_filter: Option<i64>) -> anyhow::Result<Vec<SearchHit>> {
+    let passages = lib.nearest_chunks(model, vec, 300)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (_, p) in passages {
+        if !seen.insert(p.doc_id) {
+            continue;
+        }
+        let Some(doc) = lib.get_document(p.doc_id)? else { continue };
+        if !matches_filters(&doc, query, source_filter) {
+            continue;
+        }
+        out.push(SearchHit { doc, snippet: Some(semantic_snippet(&p.text)), page: p.page });
+    }
+    Ok(out)
+}
+
+fn merge_hybrid(keyword: Vec<SearchHit>, semantic: Vec<SearchHit>, offset: usize, limit: usize) -> Vec<SearchHit> {
+    struct Acc {
+        score: f64,
+        hit: SearchHit,
+    }
+    let mut list: Vec<Acc> = Vec::new();
+    let mut add = |rank: usize, hit: SearchHit| {
+        let weight = 1.0 / (60.0 + rank as f64);
+        if let Some(acc) = list.iter_mut().find(|a| a.hit.doc.id == hit.doc.id) {
+            acc.score += weight;
+            let has_mark = acc.hit.snippet.as_deref().is_some_and(|s| s.contains("<mark>"));
+            let new_mark = hit.snippet.as_deref().is_some_and(|s| s.contains("<mark>"));
+            if !has_mark && new_mark {
+                acc.hit.snippet = hit.snippet;
+            }
+            if acc.hit.page.is_none() {
+                acc.hit.page = hit.page;
+            }
+        } else {
+            list.push(Acc { score: weight, hit });
+        }
+    };
+    for (rank, hit) in keyword.into_iter().enumerate() {
+        add(rank, hit);
+    }
+    for (rank, hit) in semantic.into_iter().enumerate() {
+        add(rank, hit);
+    }
+    list.sort_by(|a, b| b.score.total_cmp(&a.score));
+    list.into_iter().skip(offset).take(limit).map(|a| a.hit).collect()
+}
+
+fn search_with_embeddings(db: &PathBuf, embed: &Arc<EmbeddingService>, mode: SearchMode, req: &SearchRequest, source_filter: Option<i64>) -> anyhow::Result<Vec<SearchHit>> {
+    let lib = xms_core::Library::open(db)?;
+    let limit = if req.limit == 0 { 50 } else { req.limit };
     let query = SearchQuery {
-        text: req.text,
-        tags: req.tags,
-        ext: req.ext,
-        scope: req.scope,
-        limit: req.limit,
+        text: req.text.clone(),
+        tags: req.tags.clone(),
+        ext: req.ext.clone(),
+        scope: req.scope.clone(),
+        limit,
         offset: req.offset,
-        sort: req.sort,
+        sort: req.sort.clone(),
         desc: req.desc,
     };
-    let hits = with_library(&ctx, move |lib| lib.search_in_source(&query, source_filter)).await?;
+    if matches!(req.sort.as_deref(), Some(s) if s != "relevance" && !s.is_empty()) {
+        return lib.search_in_source(&query, source_filter);
+    }
+    if mode == SearchMode::Keyword {
+        return lib.search_in_source(&query, source_filter);
+    }
+    let semantic = embed.query_for_search(&lib, &req.text)?;
+    match (mode, semantic) {
+        (SearchMode::Keyword, _) => lib.search_in_source(&query, source_filter),
+        (SearchMode::Semantic, None) => Err(anyhow::anyhow!(
+            "semantic search is not ready: enable an embedding model in Settings and wait until document vectors are generated"
+        )),
+        (SearchMode::Hybrid, None) => lib.search_in_source(&query, source_filter),
+        (SearchMode::Semantic, Some((model, vec))) => {
+            let hits = semantic_hits(&lib, &model, &vec, &query, source_filter)?;
+            Ok(hits.into_iter().skip(query.offset).take(limit).collect())
+        }
+        (SearchMode::Hybrid, Some((model, vec))) => {
+            let keyword_query = SearchQuery {
+                limit: (limit + query.offset).max(100).min(500),
+                offset: 0,
+                ..query.clone()
+            };
+            let keyword_hits = lib.search_in_source(&keyword_query, source_filter)?;
+            let sem_hits = semantic_hits(&lib, &model, &vec, &query, source_filter)?;
+            Ok(merge_hybrid(keyword_hits, sem_hits, query.offset, limit))
+        }
+    }
+}
+
+async fn search(State(ctx): State<Arc<AppContext>>, Json(req): Json<SearchRequest>) -> ApiResult<Json<Vec<SearchHitDto>>> {
+    let mode = parse_search_mode(req.mode.as_deref())?;
+    let source_filter = resolve_collection_source(&ctx, req.collection_id).await?;
     let map = collection_map(&ctx).await?;
+    let hits = if mode == SearchMode::Keyword || req.text.trim().is_empty() {
+        let query = SearchQuery {
+            text: req.text,
+            tags: req.tags,
+            ext: req.ext,
+            scope: req.scope,
+            limit: req.limit,
+            offset: req.offset,
+            sort: req.sort,
+            desc: req.desc,
+        };
+        with_library(&ctx, move |lib| lib.search_in_source(&query, source_filter)).await?
+    } else {
+        let db = ctx.config.library_db.clone();
+        let embed = ctx.embed.clone();
+        let hits = tokio::task::spawn_blocking(move || search_with_embeddings(&db, &embed, mode, &req, source_filter))
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))?
+            .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+        hits
+    };
     Ok(Json(hits.into_iter().map(|h| SearchHitDto::from_hit(h, &map)).collect()))
 }
 

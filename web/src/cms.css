@@ -837,3 +837,23 @@ button.stat-chip.warn.on { background: #c98a00; }
 .unlock-form input { width: min(260px, 100%); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: var(--bg); color: inherit; font: inherit; }
 .unlock-form button.primary { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; height: 30px; padding: 0 22px; cursor: pointer; }
 .unlock-form button.primary:disabled { opacity: 0.5; cursor: default; }
+
+.cms-pill-divider { width: 1px; height: 22px; background: var(--cms-border); margin: 0 2px; }
+.cms-pill-semantic { display: inline-flex; align-items: center; gap: 5px; }
+.cms-pill-semantic:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.cms-pill-semantic:disabled:hover { border-color: transparent; color: #475569; }
+.cms-embed-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.cms-embed-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--cms-line); border-radius: 11px; background: #fafcff; }
+.cms-embed-row.active { border-color: #bfdbfe; background: #f4f9ff; }
+.cms-embed-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cms-embed-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 650; color: var(--cms-text); }
+.cms-embed-tag { padding: 2px 7px; border-radius: 999px; background: #eef2f7; color: #64748b; font-size: 11px; font-weight: 600; }
+.cms-embed-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.cms-embed-progress { height: 5px; margin-top: 4px; border-radius: 999px; background: #e5ebf4; overflow: hidden; }
+.cms-embed-progress span { display: block; height: 100%; border-radius: inherit; background: var(--cms-primary); transition: width 0.2s ease; }
+.cms-embed-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.cms-embed-bar { margin-top: 10px; }
+.cms-embed-ready { margin: 10px 0 0; color: #15803d; }
+.cms-switch { display: inline-flex; align-items: center; gap: 7px; flex: none; color: #475569; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.cms-switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--cms-primary); }
+.cms-settings-title-row .cms-error { margin-top: 10px; }

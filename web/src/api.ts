@@ -1,7 +1,7 @@
 
 
 import { onEvent, type UnlistenFn } from "./events";
-import type { Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, FontFileInfo, IndexLimits, LibraryStats, ScanReport, SearchHit, Tag, UploadEntry, UploadResult } from "./types";
+import type { Collection, ConflictCheckResult, ConflictPolicy, DeleteResult, Doc, DocumentVersion, EmbedConfigView, EmbedModelInfo, EmbedStatus, FontFileInfo, IndexLimits, LibraryStats, ScanReport, SearchHit, SearchMode, Tag, UploadEntry, UploadResult } from "./types";
 
 export type { UnlistenFn };
 
@@ -129,8 +129,8 @@ export const api = {
     post<ConflictCheckResult>(`/api/collections/${collectionId}/upload/check`, { files }),
 
   stats: () => get<LibraryStats>("/api/stats"),
-  search: (text: string, tags: string[], ext: string | null, collectionId: number | null, limit: number, offset: number, sort: string | null = null, desc = false) =>
-    post<SearchHit[]>("/api/search", { text, tags, ext, collectionId, limit, offset, sort, desc }),
+  search: (text: string, tags: string[], ext: string | null, collectionId: number | null, limit: number, offset: number, sort: string | null = null, desc = false, mode: SearchMode = "keyword") =>
+    post<SearchHit[]>("/api/search", { text, tags, ext, collectionId, limit, offset, sort, desc, mode }),
   touchDocument: (id: number) => post<void>(`/api/documents/${id}/touch`),
   countDocuments: (collectionId?: number | null) => get<number>(`/api/documents/count${qs({ collectionId })}`),
   getDocument: (id: number) => get<Doc | null>(`/api/documents/${id}`),
@@ -183,6 +183,28 @@ export const api = {
     return (await res.json()) as { saved: { name: string; size: number }[] };
   },
   deleteFontFile: (name: string) => del<void>(`/api/fonts/files${qs({ name })}`),
+
+  getEmbedConfig: () => get<EmbedConfigView>("/api/embed/config"),
+  setEmbedConfig: (config: { enabled: boolean; model: string | null }) => put<EmbedConfigView>("/api/embed/config", config),
+  listEmbedModels: () => get<EmbedModelInfo[]>("/api/embed/models"),
+  embedStatus: () => get<EmbedStatus>("/api/embed/status"),
+  downloadEmbedModel: async (id: string): Promise<void> => {
+    const res = await fetch("/api/embed/models/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+  },
+  cancelEmbedDownload: (id: string) => post<void>("/api/embed/models/cancel", { id }),
+  deleteEmbedModel: (id: string) => del<void>(`/api/embed/models${qs({ id })}`),
+  uploadEmbedModel: async (file: File): Promise<EmbedModelInfo> => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    const res = await fetch("/api/embed/models/upload", { method: "POST", body: fd });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")) || `${res.status} ${res.statusText}`);
+    return (await res.json()) as EmbedModelInfo;
+  },
 };
 
 export interface EditState {
@@ -452,4 +474,15 @@ export function pngToUrl(buf: ArrayBuffer): string | null {
 
 export async function confirmAction(message: string): Promise<boolean> {
   return window.confirm(message);
+}
+
+export function onModelDownload(handler: (p: { id: string; done: number; total: number }) => void): UnlistenFn {
+  return onEvent<{ id: string; done: number; total: number }>("model-download", handler);
+}
+
+export function onEmbed(handlers: { progress: (done: number, total: number) => void; finished: (error: string | null) => void }): UnlistenFn[] {
+  return [
+    onEvent<{ done: number; total: number }>("embed-progress", (p) => handlers.progress(p.done, p.total)),
+    onEvent<{ error: string | null }>("embed-finished", (p) => handlers.finished(p.error ?? null)),
+  ];
 }

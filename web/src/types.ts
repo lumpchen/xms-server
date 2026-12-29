@@ -129,3 +129,29 @@ export interface BatchResult {
   made: { id: number; recipient: string; name: string }[];
   failed: [string, string][];
 }
+
+export interface EmbedConfigView {
+  enabled: boolean;
+  model: string | null;
+}
+
+export interface EmbedModelInfo {
+  id: string;
+  name: string;
+  desc: string;
+  size: number;
+  downloaded: boolean;
+  active: boolean;
+  custom: boolean;
+}
+
+export interface EmbedStatus {
+  model: string | null;
+  done: number;
+  total: number;
+  running: boolean;
+  enabled: boolean;
+  ready: boolean;
+}
+
+export type SearchMode = "keyword" | "semantic" | "hybrid";
