@@ -16,6 +16,48 @@ interface Props {
   onJumpPage: (page: number) => void;
 }
 
+function citedPages(text: string, passages: AskPassage[]): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/\[(\d+)\]/g)) {
+    const p = passages[Number(m[1]) - 1];
+    if (p && p.page != null && !out.includes(p.page)) out.push(p.page);
+  }
+  return out;
+}
+
+function CitedText({
+  text,
+  passages,
+  onJumpPage,
+}: {
+  text: string;
+  passages: AskPassage[];
+  onJumpPage: (page: number) => void;
+}) {
+  const parts = text.split(/(\[\d+\])/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = /^\[(\d+)\]$/.exec(part);
+        const p = m ? passages[Number(m[1]) - 1] : undefined;
+        return p && p.page != null ? (
+          <button
+            key={i}
+            type="button"
+            className="cms-chat-inline-cite"
+            title={t("跳到第 {n} 页", { n: p.page + 1 })}
+            onClick={() => onJumpPage(p.page!)}
+          >
+            {t("第 {n} 页", { n: p.page + 1 })}
+          </button>
+        ) : (
+          <span key={i}>{part}</span>
+        );
+      })}
+    </>
+  );
+}
+
 export function DocumentChat({ docId, docName, onJumpPage }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
@@ -97,14 +139,13 @@ export function DocumentChat({ docId, docName, onJumpPage }: Props) {
           </div>
         )}
         {msgs.map((m, i) => {
-          const pages =
-            m.role === "assistant" && m.passages
-              ? Array.from(new Set(m.passages.map((p) => p.page).filter((p): p is number => p != null)))
-              : [];
+          const pages = m.role === "assistant" && m.passages ? citedPages(m.text, m.passages) : [];
           return (
             <div key={i} className={"cms-chat-msg " + m.role}>
               <div className="cms-chat-bubble">
-                <div className="cms-chat-text">{m.text}</div>
+                <div className="cms-chat-text">
+                  {m.role === "assistant" && m.passages ? <CitedText text={m.text} passages={m.passages} onJumpPage={onJumpPage} /> : m.text}
+                </div>
                 {pages.length > 0 && (
                   <div className="cms-chat-cites">
                     {pages.map((p) => (

@@ -911,3 +911,6 @@ button.stat-chip.warn.on { background: #c98a00; }
   .cms-viewer-body.chat-tab { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(200px, 42%); }
   .cms-llm-form .cms-limits-form { grid-template-columns: minmax(0, 1fr); }
 }
+
+.cms-chat-inline-cite { border: 0; background: #e0ecff; color: #1d4ed8; font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 1px 5px; margin: 0 1px; cursor: pointer; vertical-align: baseline; }
+.cms-chat-inline-cite:hover { background: #dbeafe; text-decoration: underline; }
